@@ -34,6 +34,11 @@ export function getEstadisticasJuego({ desde, hasta } = {}, signal) {
   return api(`/juego/estadisticas${qs ? `?${qs}` : ''}`, { auth: true, signal })
 }
 
+/** Edge Racers right now: app open / racing (phones with internet) and today's peak */
+export function getAhoraJuego(signal) {
+  return api('/juego/ahora', { auth: true, signal })
+}
+
 /* Devices */
 
 export async function listDevices(filtros = {}, signal) {

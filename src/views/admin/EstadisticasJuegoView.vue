@@ -5,8 +5,8 @@
  * lo que cada teléfono manda cuando tiene red. Sirve para el reporte a patrocinadores: se imprime
  * en una página (solo agregados) y se exporta en CSV.
  */
-import { computed, onMounted, ref, watch } from 'vue'
-import { getEstadisticasJuego } from '../../api/admin'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getAhoraJuego, getEstadisticasJuego } from '../../api/admin'
 import { mensajeError } from '../../api/client'
 
 const RANGOS = [
@@ -55,6 +55,42 @@ async function cargar() {
 }
 onMounted(cargar)
 watch(rango, cargar)
+
+/* ---- En vivo: con la app abierta ahora (solo teléfonos con internet), cada 15 s ---- */
+const CADA_VIVO_MS = 15_000
+const vivo = ref(null)
+let relojVivo = null
+async function cargarVivo() {
+  if (document.hidden) return
+  try {
+    vivo.value = await getAhoraJuego()
+  } catch {
+    // El servidor del juego no contestó: se queda el último dato
+  }
+}
+onMounted(() => {
+  cargarVivo()
+  relojVivo = setInterval(cargarVivo, CADA_VIVO_MS)
+})
+onBeforeUnmount(() => clearInterval(relojVivo))
+const MODO_NOMBRE = Object.fromEntries(MODOS.map((m) => [m.id, m.nombre]))
+const enCarreraPorModo = computed(() =>
+  Object.entries(vivo.value?.porModo ?? {})
+    .map(([m, n]) => `${MODO_NOMBRE[m] ?? m} ${n}`)
+    .join(' · '),
+)
+const horaDe = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Hermosillo' }) : '')
+
+/* ---- Por mes (los 12 meses que terminan en el del rango) ---- */
+const meses = computed(() => datos.value?.porMes ?? [])
+const mesActual = computed(() => meses.value.at(-1) ?? null)
+const mesAnterior = computed(() => meses.value.at(-2) ?? null)
+const nombreMes = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('es-MX', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+function columnasMes(clave) {
+  const max = Math.max(1, ...meses.value.map((m) => m[clave]))
+  return meses.value.map((m) => ({ ...m, valor: m[clave], alto: (100 * m[clave]) / max }))
+}
+const signo = (n) => (n === null || n === undefined ? '—' : `${n > 0 ? '+' : ''}${num(n)} %`)
 
 const k = computed(() => datos.value?.kpis ?? null)
 const num = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-MX'))
@@ -121,15 +157,20 @@ const ciudades = computed(() => {
   const c = (datos.value?.ciudades ?? []).map((x) => ({ id: x.ciudad, n: x.jugadores, region: x.region, pais: x.pais }))
   return lista(c, (x) => [x.id, x.region, x.pais].filter(Boolean).join(', '))
 })
-const pistas = computed(() => lista(datos.value?.pistas ?? []))
+/** Las pistas, con su parte del total de carreras (para ofrecer patrocinio por pista) */
+const pistas = computed(() => {
+  const total = Math.max(1, (datos.value?.pistas ?? []).reduce((n, p) => n + p.n, 0))
+  return lista(datos.value?.pistas ?? []).map((p) => ({ ...p, parte: Math.round((100 * p.n) / total) }))
+})
+const frecuencia = computed(() => datos.value?.frecuencia ?? null)
+const distribucion = computed(() => lista((frecuencia.value?.distribucion ?? []).map((g) => ({ id: g.nombre, n: g.jugadores }))))
 const vehiculos = computed(() => lista(datos.value?.vehiculos ?? []))
 const plataformas = computed(() => lista(datos.value?.plataformas ?? [], (x) => PLATAFORMAS[x.id] ?? x.id))
 const proveedores = computed(() => lista(datos.value?.proveedores ?? [], (x) => PROVEEDORES[x.id] ?? x.id))
-const pctHermosillo = computed(() => {
-  const j = k.value?.jugadores
-  const h = datos.value?.ciudades?.find((c) => c.ciudad === 'Hermosillo')?.jugadores ?? 0
-  const conCiudad = (j ?? 0) - (datos.value?.sinUbicacion ?? 0)
-  return conCiudad > 0 ? Math.round((100 * h) / conCiudad) : null
+/** De los jugadores con ciudad conocida, cuántos jugaron en la ciudad destacada */
+const pctCiudad = computed(() => {
+  const conCiudad = (k.value?.jugadores ?? 0) - (datos.value?.sinUbicacion ?? 0)
+  return conCiudad > 0 ? Math.round((100 * (k.value?.jugadoresCiudad ?? 0)) / conCiudad) : null
 })
 
 /* ---- Exportar ---- */
@@ -171,38 +212,79 @@ const imprimir = () => window.print()
     <p v-else-if="cargando && !datos" class="muted">Cargando…</p>
 
     <template v-if="datos && k">
-      <!-- Los números principales -->
+      <!-- En vivo -->
+      <div class="vivo card" aria-live="polite">
+        <div class="vivo__titulo"><span class="vivo__punto" aria-hidden="true" /> Ahora mismo</div>
+        <template v-if="vivo">
+          <div class="vivo__dato"><b>{{ num(vivo.appAbierta) }}</b> con la app abierta</div>
+          <div class="vivo__dato"><b>{{ num(vivo.enCarrera) }}</b> en carrera</div>
+          <div class="vivo__dato"><b>{{ num(vivo.appAbiertaEnCiudad) }}</b> en {{ vivo.ciudad }}</div>
+          <div v-if="vivo.picoHoy" class="vivo__dato muted">Pico de hoy: {{ num(vivo.picoHoy.appAbierta) }} a la vez{{ vivo.picoHoy.en ? ` (${horaDe(vivo.picoHoy.en)})` : '' }}</div>
+          <div v-if="enCarreraPorModo" class="vivo__dato muted">{{ enCarreraPorModo }}</div>
+        </template>
+        <span v-else class="muted">Sin datos del servidor del juego</span>
+        <span class="vivo__nota muted">Solo teléfonos con internet · cada {{ CADA_VIVO_MS / 1000 }} s</span>
+      </div>
+
+      <!-- Lo que más le importa a un patrocinador -->
       <div class="est__kpis">
-        <div class="kpi card">
-          <span class="kpi__valor">{{ num(k.jugadores) }}</span>
-          <span class="kpi__nombre">Jugadores en el periodo</span>
-          <span class="kpi__extra muted">{{ num(k.cuentasTotales) }} cuentas en total</span>
+        <div class="kpi card kpi--fuerte">
+          <span class="kpi__valor">{{ num(k.jugadoresCiudad) }}</span>
+          <span class="kpi__nombre">Jugadores únicos en {{ k.ciudadDestacada }}</span>
+          <span class="kpi__extra muted">{{ pctCiudad === null ? '' : `${pctCiudad} % de los que tienen ciudad · ` }}{{ num(k.jugadores) }} jugadores en total</span>
+        </div>
+        <div class="kpi card kpi--fuerte">
+          <span class="kpi__valor">{{ num(k.horasJugadasTotales) }} h</span>
+          <span class="kpi__nombre">Tiempo efectivo en carrera</span>
+          <span class="kpi__extra muted">{{ num(k.minutosEnCarreraPorJugador) }} min por jugador · {{ num(k.minutosJugadosPorJugadorDia) }} min por día jugado</span>
+        </div>
+        <div class="kpi card kpi--fuerte">
+          <span class="kpi__valor">{{ num(mesActual?.carreras) }}</span>
+          <span class="kpi__nombre">Carreras en {{ mesActual ? nombreMes(mesActual.mes) : 'el mes' }}{{ mesActual?.enCurso ? ' (en curso)' : '' }}</span>
+          <span class="kpi__extra muted">{{ mesAnterior ? `${num(mesAnterior.carreras)} en ${nombreMes(mesAnterior.mes)} · ` : '' }}{{ num(k.carreras) }} en el periodo</span>
         </div>
         <div class="kpi card">
-          <span class="kpi__valor">{{ num(k.dauPromedio) }}</span>
-          <span class="kpi__nombre">Jugadores al día (promedio)</span>
-          <span class="kpi__extra muted">{{ num(k.wau) }} en los últimos 7 días · {{ num(k.mau) }} en 30</span>
+          <span class="kpi__valor">{{ num(frecuencia?.diasJugadosPorJugador) }}</span>
+          <span class="kpi__nombre">Días que juega cada jugador</span>
+          <span class="kpi__extra muted">en el periodo · {{ num(frecuencia?.carrerasPorJugador) }} carreras y {{ num(frecuencia?.aperturasPorJugador) }} aperturas por jugador</span>
         </div>
         <div class="kpi card">
-          <span class="kpi__valor">{{ num(k.minutosJugadosPorJugadorDia) }} min</span>
-          <span class="kpi__nombre">Jugados por jugador al día</span>
-          <span class="kpi__extra muted">{{ num(k.horasJugadasTotales) }} h en total · app abierta {{ num(k.minutosAppPorUsuarioDia) }} min</span>
+          <span class="kpi__valor">{{ signo(mesActual?.crecimientoPct) }}</span>
+          <span class="kpi__nombre">Crecimiento mensual de jugadores</span>
+          <span class="kpi__extra muted">{{ num(mesActual?.jugadores) }} contra {{ num(mesAnterior?.jugadores) }} el mes pasado{{ mesActual?.enCurso ? ' (mes en curso)' : '' }}</span>
         </div>
         <div class="kpi card">
-          <span class="kpi__valor">{{ num(k.carreras) }}</span>
-          <span class="kpi__nombre">Carreras</span>
-          <span class="kpi__extra muted">{{ pct(k.pctCarrerasSinRed) }} sin internet · {{ pct(k.pctCarrerasTerminadas) }} terminadas</span>
+          <span class="kpi__valor kpi__valor--chico">{{ pct(k.retencion.d1.pct) }} · {{ pct(k.retencion.d7.pct) }} · {{ pct(k.retencion.d30.pct) }}</span>
+          <span class="kpi__nombre">Retención D1 · D7 · D30</span>
+          <span class="kpi__extra muted">vuelven al día siguiente, a la semana y al mes</span>
         </div>
-        <div class="kpi card">
-          <span class="kpi__valor">{{ pct(k.retencion.d7.pct) }}</span>
-          <span class="kpi__nombre">Vuelven a la semana (D7)</span>
-          <span class="kpi__extra muted">D1 {{ pct(k.retencion.d1.pct) }} · D30 {{ pct(k.retencion.d30.pct) }}</span>
-        </div>
-        <div class="kpi card">
-          <span class="kpi__valor">{{ pctHermosillo === null ? '—' : `${pctHermosillo} %` }}</span>
-          <span class="kpi__nombre">Juegan desde Hermosillo</span>
-          <span class="kpi__extra muted">de los jugadores con ciudad conocida</span>
-        </div>
+      </div>
+      <p class="est__resumen muted">
+        {{ num(k.dauPromedio) }} jugadores al día en promedio · {{ num(k.wau) }} en los últimos 7 días · {{ num(k.mau) }} en 30 ·
+        {{ num(k.cuentasTotales) }} cuentas en total
+        <template v-if="k.picoSimultaneo"> · pico de {{ num(k.picoSimultaneo.appAbierta) }} a la vez ({{ fechaCorta(k.picoSimultaneo.dia) }})</template>
+      </p>
+
+      <!-- Por mes: dos gráficas (escalas distintas, nunca doble eje) -->
+      <div class="est__dos">
+        <figure v-for="g in [{ clave: 'jugadores', titulo: 'Jugadores por mes' }, { clave: 'carreras', titulo: 'Carreras por mes' }]" :key="g.clave" class="card est__bloque">
+          <figcaption class="est__subtitulo">{{ g.titulo }}</figcaption>
+          <div class="meses" role="list">
+            <div
+              v-for="m in columnasMes(g.clave)"
+              :key="m.mes"
+              class="meses__col"
+              role="listitem"
+              :title="`${nombreMes(m.mes)}: ${m.jugadores} jugadores (${m.jugadoresCiudad} en ${k.ciudadDestacada}), ${m.carreras} carreras, ${m.horasEnCarrera} h en carrera${m.enCurso ? ' · mes en curso' : ''}`"
+            >
+              <span class="meses__valor">{{ m.valor ? num(m.valor) : '' }}</span>
+              <span class="meses__barra" :class="{ 'meses__barra--curso': m.enCurso }" :style="{ height: `${Math.max(m.alto, m.valor ? 2 : 0)}%` }" />
+              <span class="meses__mes">{{ nombreMes(m.mes) }}</span>
+              <span v-if="g.clave === 'jugadores'" class="meses__crece muted">{{ m.crecimientoPct === null ? '' : signo(m.crecimientoPct) }}</span>
+            </div>
+          </div>
+          <p class="graf__nota muted">La barra rayada es el mes en curso (todavía incompleto).</p>
+        </figure>
       </div>
 
       <!-- Jugadores por día -->
@@ -258,23 +340,17 @@ const imprimir = () => window.print()
       </figure>
 
       <div class="est__dos">
-        <!-- Modo × conectividad -->
+        <!-- Frecuencia de juego -->
         <figure class="card est__bloque">
-          <figcaption class="est__subtitulo">Carreras por modo</figcaption>
-          <div class="leyenda">
-            <span><i class="muestra muestra--con" /> Con internet</span>
-            <span><i class="muestra muestra--sin" /> Sin internet</span>
-          </div>
+          <figcaption class="est__subtitulo">Cuántos días juega cada jugador</figcaption>
           <ul class="barras">
-            <li v-for="m in modos" :key="m.id" class="barras__fila" :title="`${m.nombre}: ${m.conRed} con internet, ${m.sinRed} sin internet, ${m.terminadas} terminadas`">
-              <span class="barras__nombre">{{ m.nombre }}</span>
-              <span class="barras__pista">
-                <span v-if="m.conRed" class="barras__barra barras__barra--con" :style="{ width: `${m.pctCon}%` }" />
-                <span v-if="m.sinRed" class="barras__barra barras__barra--sin" :style="{ width: `${m.pctSin}%` }" />
-              </span>
-              <span class="barras__valor">{{ num(m.conRed) }} / {{ num(m.sinRed) }}</span>
+            <li v-for="g in distribucion" :key="g.nombre" class="barras__fila">
+              <span class="barras__nombre">{{ g.nombre }}</span>
+              <span class="barras__pista"><span class="barras__barra" :style="{ width: `${g.pct}%` }" /></span>
+              <span class="barras__valor">{{ num(g.n) }}</span>
             </li>
           </ul>
+          <p class="graf__nota muted">Jugadores según los días distintos que corrieron en el periodo.</p>
         </figure>
 
         <!-- Ciudades -->
@@ -322,26 +398,35 @@ const imprimir = () => window.print()
 
       <div class="est__tres">
         <figure class="card est__bloque">
-          <figcaption class="est__subtitulo">Plataformas (jugadores)</figcaption>
-          <ul class="barras">
-            <li v-for="p in plataformas" :key="p.nombre" class="barras__fila">
-              <span class="barras__nombre">{{ p.nombre }}</span>
-              <span class="barras__pista"><span class="barras__barra" :style="{ width: `${p.pct}%` }" /></span>
-              <span class="barras__valor">{{ num(p.n) }}</span>
-            </li>
-          </ul>
-          <p class="est__mini muted">Cuentas: <template v-for="(p, i) in proveedores" :key="p.nombre">{{ i ? ' · ' : '' }}{{ p.nombre }} {{ num(p.n) }}</template></p>
-        </figure>
-        <figure class="card est__bloque">
           <figcaption class="est__subtitulo">Pistas más corridas</figcaption>
           <ul class="barras">
             <li v-for="p in pistas" :key="p.nombre" class="barras__fila">
               <span class="barras__nombre">{{ p.nombre }}</span>
               <span class="barras__pista"><span class="barras__barra" :style="{ width: `${p.pct}%` }" /></span>
-              <span class="barras__valor">{{ num(p.n) }}</span>
+              <span class="barras__valor">{{ num(p.n) }} · {{ p.parte }} %</span>
+            </li>
+          </ul>
+          <p class="graf__nota muted">Carreras iniciadas y su parte del total: dónde se vería un patrocinio de pista.</p>
+        </figure>
+        <figure class="card est__bloque">
+          <figcaption class="est__subtitulo">Carreras por modo</figcaption>
+          <div class="leyenda">
+            <span><i class="muestra muestra--con" /> Con internet</span>
+            <span><i class="muestra muestra--sin" /> Sin internet</span>
+          </div>
+          <ul class="barras">
+            <li v-for="m in modos" :key="m.id" class="barras__fila" :title="`${m.nombre}: ${m.conRed} con internet, ${m.sinRed} sin internet, ${m.terminadas} terminadas`">
+              <span class="barras__nombre">{{ m.nombre }}</span>
+              <span class="barras__pista">
+                <span v-if="m.conRed" class="barras__barra barras__barra--con" :style="{ width: `${m.pctCon}%` }" />
+                <span v-if="m.sinRed" class="barras__barra barras__barra--sin" :style="{ width: `${m.pctSin}%` }" />
+              </span>
+              <span class="barras__valor">{{ num(m.conRed) }} / {{ num(m.sinRed) }}</span>
             </li>
           </ul>
         </figure>
+
+
         <figure class="card est__bloque">
           <figcaption class="est__subtitulo">Vehículos</figcaption>
           <ul class="barras">
@@ -370,6 +455,11 @@ const imprimir = () => window.print()
       <p class="est__calidad muted no-imprimir">
         Datos: {{ num(datos.calidad.documentos) }} días-teléfono recibidos · {{ pct(datos.calidad.pctDiasTarde) }} llegaron tarde (se jugaron sin internet) ·
         {{ num(datos.calidad.diasDescartados) }} días perdidos (más de 60 días sin red) · origen: {{ datos.origen === 'local' ? 'este backend' : 'servidor del juego' }}
+      </p>
+      <p class="est__calidad muted no-imprimir">
+        Plataformas: <template v-for="(p, i) in plataformas" :key="p.nombre">{{ i ? ' · ' : '' }}{{ p.nombre }} {{ num(p.n) }}</template> ·
+        cuentas: <template v-for="(p, i) in proveedores" :key="p.nombre">{{ i ? ' · ' : '' }}{{ p.nombre }} {{ num(p.n) }}</template> ·
+        versiones: <template v-for="(v, i) in datos.versiones" :key="v.id">{{ i ? ' · ' : '' }}{{ v.id }} ({{ num(v.n) }})</template>
       </p>
     </template>
   </section>
@@ -438,6 +528,81 @@ const imprimir = () => window.print()
 }
 .kpi__extra {
   font-size: 0.8rem;
+}
+.kpi--fuerte {
+  border: 1px solid var(--accent);
+}
+.kpi__valor--chico {
+  font-size: 1.35rem;
+}
+.est__resumen {
+  margin: -4px 0 0;
+  font-size: 0.85rem;
+}
+
+/* En vivo */
+.vivo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  padding: 12px 16px;
+}
+.vivo__titulo {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vivo__punto {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--s-con);
+}
+.vivo__dato b {
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+.vivo__nota {
+  font-size: 0.75rem;
+  margin-left: auto;
+}
+
+/* Por mes: columnas con su valor encima */
+.meses {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  height: 170px;
+  align-items: end;
+}
+.meses__col {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  height: 100%;
+  align-items: end;
+  justify-items: center;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+.meses__barra {
+  width: 70%;
+  max-width: 28px;
+  background: var(--s-con);
+  border-radius: 4px 4px 0 0;
+  align-self: end;
+}
+.meses__barra--curso {
+  background: repeating-linear-gradient(45deg, var(--s-con) 0 3px, color-mix(in oklab, var(--s-con) 45%, transparent) 3px 6px);
+}
+.meses__mes {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.meses__crece {
+  font-size: 0.65rem;
+  min-height: 1em;
 }
 .est__bloque {
   margin: 0;
