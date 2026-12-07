@@ -25,6 +25,15 @@ export function getPartidaJuego(id, signal) {
   return api(`/juego/status/partidas/${encodeURIComponent(id)}`, { auth: true, signal })
 }
 
+/**
+ * Edge Racers: how many people really play (races on the phone, online or not), for the sponsors'
+ * report (admin → Estadísticas). `desde`/`hasta`: "YYYY-MM-DD" (Hermosillo days)
+ */
+export function getEstadisticasJuego({ desde, hasta } = {}, signal) {
+  const qs = new URLSearchParams(Object.entries({ desde, hasta }).filter(([, v]) => v)).toString()
+  return api(`/juego/estadisticas${qs ? `?${qs}` : ''}`, { auth: true, signal })
+}
+
 /* Devices */
 
 export async function listDevices(filtros = {}, signal) {

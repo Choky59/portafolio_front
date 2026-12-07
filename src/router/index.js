@@ -85,6 +85,13 @@ const routes = [
         meta: { title: 'Status · Panel' },
       },
       {
+        // Edge Racers: how many people really play, for the sponsors' report
+        path: 'estadisticas',
+        name: 'admin-estadisticas',
+        component: () => import('../views/admin/EstadisticasJuegoView.vue'),
+        meta: { title: 'Estadísticas · Panel' },
+      },
+      {
         // One match: each real player side by side (why one lags and another doesn't)
         path: 'status/:partida',
         name: 'admin-status-partida',
