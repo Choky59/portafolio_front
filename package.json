@@ -10,7 +10,7 @@
     "dev": "vite",
     "dev:back": "npm --prefix ../portafolio_back run dev",
     "dev:full": "concurrently -n back,front -c yellow,cyan \"npm:dev:back\" \"npm:dev\"",
-    "dev:entrevista": "concurrently -n back,front -c yellow,cyan \"npm:dev:back\" \"vite --host\"",
+    "dev:entrevista": "concurrently -n back,front -c yellow,cyan \"npm:dev:back\" \"vite --host --mode entrevista\"",
     "build": "vite build",
     "preview": "vite preview"
   },

@@ -41,7 +41,10 @@ let socket = null
 
 function conectar() {
   socket?.disconnect()
-  const base = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+  // The copilot runs on the game server (VITE_JUEGO_URL, the home Linux server); VITE_ENTREVISTA_URL
+  // empty (npm run dev:entrevista) = this same host, the local back through the Vite proxy
+  const env = import.meta.env
+  const base = (env.VITE_ENTREVISTA_URL ?? (env.VITE_JUEGO_URL || env.VITE_API_URL || '')).replace(/\/+$/, '')
   socket = io(`${base}/entrevista`, { auth: { clave: clave.value, rol: 'pantalla' }, transports: ['websocket'] })
 
   socket.on('connect', () => {
