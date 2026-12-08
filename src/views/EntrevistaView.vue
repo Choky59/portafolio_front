@@ -175,22 +175,6 @@ onBeforeUnmount(() => {
 
 const escuchado = computed(() => [...frases.value, parcial.value].filter(Boolean).join(' '))
 const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
-const MODOS = { past: 'PAST · I did', would: 'I WOULD…', present: 'PRESENT · it is' }
-// The five structures (memorize these, not the answers)
-const ESTRUCTURAS = {
-  intro: 'INTRO · PRESENT → PAST → FUTURE',
-  behavioral: 'STAR · SITUATION → TASK → ACTION → RESULT',
-  hypothetical: 'APPROACH → REASON → OUTCOME',
-  tradeoff: 'CONCEPT → TRADE-OFFS → EXAMPLE',
-  definition: 'WHAT → HOW → BENEFIT',
-}
-const etiqueta = computed(() => {
-  const r = respuesta.value
-  if (!r) return ''
-  const estructura = ESTRUCTURAS[r.tipo] ?? ''
-  const tiempo = r.tipo === 'intro' ? '' : (MODOS[r.modo] ?? '')
-  return [estructura, tiempo].filter(Boolean).join(' · ')
-})
 // The answer split in sentences: they alternate white / light gray, so you see where each one ends
 const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?])\s+/).filter(Boolean))
 </script>
@@ -226,8 +210,6 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
       <section v-if="pantalla === '1'" class="ent__cuerpo">
         <template v-if="respuesta">
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
-          <!-- The structure for this kind of question and the tense to keep while speaking -->
-          <p v-if="etiqueta" class="ent__modo" :class="`ent__modo--${respuesta.modo || 'present'}`">{{ etiqueta }}</p>
           <p v-if="respuesta.texto" class="ent__decir">
             <span v-for="(o, i) in oraciones" :key="i" class="ent__oracion" :class="{ 'ent__oracion--gris': i % 2 }">{{ o }}</span>
           </p>
@@ -354,23 +336,6 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
   font-size: 1.7em;
   line-height: 1.15;
   color: var(--accent);
-}
-.ent__modo {
-  display: inline-block;
-  margin: 0 0 0.5em;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 0.75em;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #111;
-  background: #f5c542;
-}
-.ent__modo--past {
-  background: #7fb3ff;
-}
-.ent__modo--present {
-  background: #9be3a8;
 }
 .ent__oracion {
   color: #ffffff;
