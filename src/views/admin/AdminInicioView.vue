@@ -12,6 +12,12 @@ const secciones = [
     icono: '🎞️',
     ruta: { name: 'admin-archivos' },
   },
+  {
+    nombre: 'Entrevista',
+    descripcion: 'Las PCs que están escuchando una entrevista; abre su sala en los teléfonos.',
+    icono: '🎧',
+    ruta: { name: 'admin-entrevista' },
+  },
 ]
 </script>
 

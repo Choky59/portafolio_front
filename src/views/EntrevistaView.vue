@@ -1,25 +1,27 @@
 <script setup>
 /**
- * Copiloto de entrevistas: one of the three phones above the monitor.
+ * Copiloto de entrevistas: one of the three phones above the monitor, inside one sala (the PC
+ * where interviewer/escuchar.py runs, see /admin/entrevista).
  *   ?p=1  the answer (headline + 3 points), big
  *   ?p=2  the example project
  *   ?p=3  what the interviewer is saying, keywords and the buttons
- * Talks to the backend's Socket.IO namespace /entrevista (see portafolio_back/src/entrevista).
+ * Talks to the backend's Socket.IO namespace /entrevista (see portafolio_back/src/entrevista),
+ * entered with the admin session.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { io } from 'socket.io-client'
+import { useSession } from '../composables/useSession'
+import { conectarEntrevista } from '../composables/useEntrevista'
 
-const CLAVE_KEY = 'entrevista:clave'
 const LETRA_KEY = 'entrevista:letra'
 
 const route = useRoute()
 const router = useRouter()
+const { token, cerrar } = useSession()
 const pantalla = computed(() => (['1', '2', '3'].includes(String(route.query.p)) ? String(route.query.p) : '1'))
+const salaId = computed(() => String(route.params.sala || ''))
+const salaNombre = ref('')
 
-const clave = ref(localStorage.getItem(CLAVE_KEY) || '')
-const claveEscrita = ref('')
-const pedirClave = ref(!clave.value)
 const conectado = ref(false)
 const oidos = ref(0)
 const modelo = ref('')
@@ -41,28 +43,31 @@ let socket = null
 
 function conectar() {
   socket?.disconnect()
-  // The copilot runs on the game server (VITE_JUEGO_URL, the home Linux server); VITE_ENTREVISTA_URL
-  // empty (npm run dev:entrevista) = this same host, the local back through the Vite proxy
-  const env = import.meta.env
-  const base = (env.VITE_ENTREVISTA_URL ?? (env.VITE_JUEGO_URL || env.VITE_API_URL || '')).replace(/\/+$/, '')
-  socket = io(`${base}/entrevista`, { auth: { clave: clave.value, rol: 'pantalla' }, transports: ['websocket'] })
+  socket = conectarEntrevista(token.value)
 
   socket.on('connect', () => {
     conectado.value = true
     error.value = ''
+    // Also after a reconnection: enter the sala again
+    socket.emit('sala:entrar', salaId.value)
   })
   socket.on('disconnect', () => (conectado.value = false))
-  socket.on('connect_error', (e) => {
+  socket.on('connect_error', async (e) => {
     conectado.value = false
-    if (e.message === 'clave') {
-      pedirClave.value = true
-      socket.disconnect()
+    if (e.message === 'sesion') {
+      await cerrar()
+      router.replace({ name: 'login', query: { redirect: route.fullPath } })
     } else {
-      error.value = 'Sin conexión con el back (¿está corriendo con OPENAI_API_KEY y ENTREVISTA_CLAVE?)'
+      error.value = 'Sin conexión con el servidor del copiloto'
     }
+  })
+  socket.on('salas', (l) => {
+    const s = l.find((x) => x.id === salaId.value)
+    if (s) salaNombre.value = s.nombre
   })
 
   socket.on('estado', (e) => {
+    if (e.sala) salaNombre.value = e.sala.nombre
     frases.value = e.frases
     oidos.value = e.oidos
     modelo.value = e.modelo
@@ -115,16 +120,6 @@ function mostrar(a) {
   ms.value = a.ms
 }
 
-function guardarClave() {
-  const c = claveEscrita.value.trim()
-  if (!c) return
-  clave.value = c
-  localStorage.setItem(CLAVE_KEY, c)
-  pedirClave.value = false
-  claveEscrita.value = ''
-  conectar()
-}
-
 function cambiarPantalla(p) {
   router.replace({ query: { ...route.query, p } })
 }
@@ -150,7 +145,7 @@ async function mantenerEncendida() {
 const alVolver = () => document.visibilityState === 'visible' && mantenerEncendida()
 
 onMounted(() => {
-  if (clave.value) conectar()
+  conectar()
   mantenerEncendida()
   document.addEventListener('visibilitychange', alVolver)
 })
@@ -167,7 +162,9 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
 <template>
   <div class="ent" :style="{ '--letra': letra }">
     <header class="ent__barra">
+      <RouterLink :to="{ name: 'admin-entrevista' }" class="ent__volver" aria-label="Volver a las salas">←</RouterLink>
       <span class="ent__punto" :class="{ 'ent__punto--ok': conectado }" :title="conectado ? 'Conectado' : 'Sin conexión'" />
+      <span class="ent__sala">{{ salaNombre || salaId }}</span>
       <span class="ent__oido" :class="{ 'ent__oido--ok': oidos > 0 }">{{ oidos > 0 ? 'oído ✓' : 'sin oído' }}</span>
       <span v-if="pensando" class="ent__pensando">pensando…</span>
       <span class="ent__espacio" />
@@ -178,13 +175,6 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
       <button class="ent__tab" aria-label="Letra más grande" @click="letra = Math.min(2, +(letra + 0.1).toFixed(1))">A+</button>
     </header>
 
-    <form v-if="pedirClave" class="ent__clave" @submit.prevent="guardarClave">
-      <label for="clave">Clave (ENTREVISTA_CLAVE)</label>
-      <input id="clave" v-model="claveEscrita" type="password" autocomplete="off" autofocus />
-      <button type="submit">Conectar</button>
-    </form>
-
-    <template v-else>
       <p v-if="error" class="ent__error">{{ error }}</p>
 
       <!-- 1: what to say -->
@@ -233,7 +223,6 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
       </section>
 
       <p v-if="sinWakeLock" class="ent__aviso">La pantalla puede apagarse: súbele el tiempo de apagado en el teléfono.</p>
-    </template>
   </div>
 </template>
 
@@ -266,6 +255,20 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
 }
 .ent__punto--ok {
   background: #2ecc71;
+}
+.ent__volver {
+  padding: 0 6px;
+  color: inherit;
+  text-decoration: none;
+  font-size: 16px;
+}
+.ent__sala {
+  color: #f5f0e6;
+  font-weight: 600;
+  max-width: 30vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ent__oido--ok {
   color: #2ecc71;
@@ -379,8 +382,7 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
   gap: 8px;
   margin-top: 1em;
 }
-.ent__botones button,
-.ent__clave button {
+.ent__botones button {
   padding: 14px 8px;
   border: 0;
   border-radius: 12px;
@@ -409,19 +411,5 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
 .ent__aviso {
   background: #1d1a14;
   color: #9a917f;
-}
-.ent__clave {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 24px 16px;
-}
-.ent__clave input {
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid #333;
-  background: #111;
-  color: inherit;
-  font: inherit;
 }
 </style>

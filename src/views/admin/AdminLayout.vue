@@ -16,6 +16,7 @@ const secciones = [
   { nombre: 'Análisis', ruta: { name: 'admin-analisis' } },
   { nombre: 'Status', ruta: { name: 'admin-status' } },
   { nombre: 'Estadísticas', ruta: { name: 'admin-estadisticas' } },
+  { nombre: 'Entrevista', ruta: { name: 'admin-entrevista' } },
 ]
 
 async function salir() {

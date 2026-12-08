@@ -92,6 +92,13 @@ const routes = [
         meta: { title: 'Estadísticas · Panel' },
       },
       {
+        // Copiloto de entrevistas: a card for each PC that is listening (interviewer/escuchar.py)
+        path: 'entrevista',
+        name: 'admin-entrevista',
+        component: () => import('../views/admin/EntrevistaSalasView.vue'),
+        meta: { title: 'Entrevista · Panel' },
+      },
+      {
         // One match: each real player side by side (why one lags and another doesn't)
         path: 'status/:partida',
         name: 'admin-status-partida',
@@ -118,13 +125,15 @@ const routes = [
     meta: { title: 'Control · Carreras en Hermosillo', noindex: true },
   },
   {
-    // Copiloto de entrevistas: the phones above the monitor (?p=1|2|3). Only works with the
-    // backend running locally with OPENAI_API_KEY + ENTREVISTA_CLAVE (npm run dev:entrevista)
-    path: '/entrevista',
-    name: 'entrevista',
+    // Copiloto de entrevistas: one sala's screens, one phone each (?p=1|2|3), full screen and
+    // with the admin session. The salas (one per PC running interviewer/escuchar.py) are in
+    // /admin/entrevista
+    path: '/admin/entrevista/:sala',
+    name: 'entrevista-sala',
     component: () => import('../views/EntrevistaView.vue'),
-    meta: { title: 'Entrevista', noindex: true, pantallaCompleta: true },
+    meta: { title: 'Entrevista', noindex: true, pantallaCompleta: true, requiereSesion: true },
   },
+  { path: '/entrevista', redirect: '/admin/entrevista' },
   {
     path: '/:pathMatch(.*)*',
     name: 'no-encontrado',

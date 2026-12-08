@@ -66,6 +66,8 @@ export function useSession() {
 
   return {
     usuario: computed(() => state.user),
+    /** The session token (the interview copilot's socket sends it to the game server) */
+    token: computed(() => state.token),
     autenticado: computed(() => !!state.token && !!state.user),
     iniciar,
     cerrar,
