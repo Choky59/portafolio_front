@@ -11,7 +11,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '../composables/useSession'
-import { conectarEntrevista } from '../composables/useEntrevista'
+import {
+  conectarEntrevista,
+  enPantallaCompleta,
+  pedirPantallaCompleta,
+  puedePantallaCompleta,
+  salirPantallaCompleta,
+} from '../composables/useEntrevista'
 
 const LETRA_KEY = 'entrevista:letra'
 
@@ -144,15 +150,27 @@ async function mantenerEncendida() {
 }
 const alVolver = () => document.visibilityState === 'visible' && mantenerEncendida()
 
+// Full screen: it comes on from the panel's card; this button brings it back if it went away
+const conPantallaCompleta = puedePantallaCompleta()
+const completa = ref(enPantallaCompleta())
+const alCambiarCompleta = () => (completa.value = enPantallaCompleta())
+const alternarCompleta = () => (completa.value ? salirPantallaCompleta() : pedirPantallaCompleta())
+
 onMounted(() => {
   conectar()
   mantenerEncendida()
   document.addEventListener('visibilitychange', alVolver)
+  document.addEventListener('fullscreenchange', alCambiarCompleta)
+  document.addEventListener('webkitfullscreenchange', alCambiarCompleta)
 })
 onBeforeUnmount(() => {
   socket?.disconnect()
   candado?.release().catch(() => {})
   document.removeEventListener('visibilitychange', alVolver)
+  document.removeEventListener('fullscreenchange', alCambiarCompleta)
+  document.removeEventListener('webkitfullscreenchange', alCambiarCompleta)
+  // Back in the panel: with the browser's bars again
+  salirPantallaCompleta()
 })
 
 const escuchado = computed(() => [...frases.value, parcial.value].filter(Boolean).join(' '))
@@ -173,6 +191,15 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
       </button>
       <button class="ent__tab" aria-label="Letra más chica" @click="letra = Math.max(0.6, +(letra - 0.1).toFixed(1))">A−</button>
       <button class="ent__tab" aria-label="Letra más grande" @click="letra = Math.min(2, +(letra + 0.1).toFixed(1))">A+</button>
+      <button
+        v-if="conPantallaCompleta"
+        class="ent__tab"
+        :class="{ 'ent__tab--activa': completa }"
+        :aria-label="completa ? 'Salir de pantalla completa' : 'Pantalla completa'"
+        @click="alternarCompleta"
+      >
+        ⛶
+      </button>
     </header>
 
       <p v-if="error" class="ent__error">{{ error }}</p>
@@ -180,10 +207,14 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
       <!-- 1: what to say -->
       <section v-if="pantalla === '1'" class="ent__cuerpo">
         <template v-if="respuesta">
-          <h1 class="ent__titular">{{ respuesta.titular }}</h1>
-          <ul class="ent__puntos">
-            <li v-for="(p, i) in respuesta.puntos" :key="i">{{ p }}</li>
-          </ul>
+          <!-- What to say, as spoken sentences (older answers came as a title + points) -->
+          <p v-if="respuesta.texto" class="ent__decir">{{ respuesta.texto }}</p>
+          <template v-else>
+            <h1 class="ent__titular">{{ respuesta.titular }}</h1>
+            <ul class="ent__puntos">
+              <li v-for="(p, i) in respuesta.puntos" :key="i">{{ p }}</li>
+            </ul>
+          </template>
           <p class="ent__pregunta">“{{ pregunta }}”<span v-if="ms" class="ent__ms"> · {{ (ms / 1000).toFixed(1) }} s</span></p>
         </template>
         <p v-else class="ent__vacio">Esperando una pregunta…</p>
@@ -195,13 +226,13 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
           <p class="ent__etiqueta">Example{{ proyecto ? ` · ${proyecto.anios}` : '' }}</p>
           <h1 class="ent__proyecto">{{ proyecto?.titulo ?? ejemplo.proyecto }}</h1>
           <p class="ent__frase">{{ ejemplo.frase }}</p>
+          <!-- What made it hard and what it did, not the stack: that is what sounds senior -->
           <template v-if="proyecto">
-            <ul class="ent__puntos ent__puntos--chicos">
-              <li v-for="(r, i) in proyecto.loQueHice" :key="i">{{ r }}</li>
-            </ul>
-            <div class="ent__chips">
-              <span v-for="s in proyecto.stack" :key="s" class="ent__chip">{{ s }}</span>
-            </div>
+            <template v-if="proyecto.retos?.length">
+              <p class="ent__etiqueta">The hard part</p>
+              <p v-for="(r, i) in proyecto.retos" :key="i" class="ent__desc">{{ r }}</p>
+            </template>
+            <p class="ent__etiqueta">What it is</p>
             <p class="ent__desc">{{ proyecto.resumen }}</p>
           </template>
         </template>
@@ -309,6 +340,11 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
   font-size: 1.7em;
   line-height: 1.15;
   color: var(--accent);
+}
+.ent__decir {
+  margin: 0;
+  font-size: 1.45em;
+  line-height: 1.35;
 }
 .ent__puntos {
   margin: 0;

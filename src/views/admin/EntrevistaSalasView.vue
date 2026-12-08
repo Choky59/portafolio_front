@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '../../composables/useSession'
-import { conectarEntrevista, hace } from '../../composables/useEntrevista'
+import { conectarEntrevista, hace, pedirPantallaCompleta } from '../../composables/useEntrevista'
 
 const router = useRouter()
 const { token, cerrar } = useSession()
@@ -49,7 +49,11 @@ onBeforeUnmount(() => {
   clearInterval(reloj)
 })
 
-const abrir = (s, p = '1') => router.push({ name: 'entrevista-sala', params: { sala: s.id }, query: { p } })
+// Full screen right from the tap (the phone above the monitor shows only the copilot)
+function abrir(s, p = '1') {
+  pedirPantallaCompleta()
+  router.push({ name: 'entrevista-sala', params: { sala: s.id }, query: { p } })
+}
 const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
 </script>
 

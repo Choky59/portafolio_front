@@ -19,3 +19,34 @@ export function hace(iso, ahora = Date.now()) {
   if (s < 3600) return `hace ${Math.round(s / 60)} min`
   return `hace ${Math.round(s / 3600)} h`
 }
+
+/** Whether this browser can put the page in full screen (iPhone Safari can't, only videos) */
+export function puedePantallaCompleta() {
+  const el = document.documentElement
+  return !!(el.requestFullscreen || el.webkitRequestFullscreen)
+}
+
+export function enPantallaCompleta() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement)
+}
+
+/**
+ * Full screen for the whole page (it stays while moving between routes). Call it right from the
+ * tap: the browser only allows it inside a user gesture.
+ */
+export function pedirPantallaCompleta() {
+  if (enPantallaCompleta()) return
+  const el = document.documentElement
+  const pedir = el.requestFullscreen || el.webkitRequestFullscreen
+  try {
+    const r = pedir?.call(el, { navigationUI: 'hide' })
+    r?.catch?.(() => {})
+  } catch {
+    // not allowed here: the page keeps working, just with the browser's bars
+  }
+}
+
+export function salirPantallaCompleta() {
+  const salir = document.exitFullscreen || document.webkitExitFullscreen
+  if (enPantallaCompleta()) salir?.call(document)?.catch?.(() => {})
+}
