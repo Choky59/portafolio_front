@@ -175,6 +175,8 @@ onBeforeUnmount(() => {
 
 const escuchado = computed(() => [...frases.value, parcial.value].filter(Boolean).join(' '))
 const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
+// The answer split in sentences: they alternate white / light gray, so you see where each one ends
+const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?])\s+/).filter(Boolean))
 </script>
 
 <template>
@@ -208,7 +210,9 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
       <section v-if="pantalla === '1'" class="ent__cuerpo">
         <template v-if="respuesta">
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
-          <p v-if="respuesta.texto" class="ent__decir">{{ respuesta.texto }}</p>
+          <p v-if="respuesta.texto" class="ent__decir">
+            <span v-for="(o, i) in oraciones" :key="i" class="ent__oracion" :class="{ 'ent__oracion--gris': i % 2 }">{{ o }} </span>
+          </p>
           <template v-else>
             <h1 class="ent__titular">{{ respuesta.titular }}</h1>
             <ul class="ent__puntos">
@@ -332,6 +336,12 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
   font-size: 1.7em;
   line-height: 1.15;
   color: var(--accent);
+}
+.ent__oracion {
+  color: #ffffff;
+}
+.ent__oracion--gris {
+  color: #a8a8a8;
 }
 .ent__decir {
   margin: 0;
