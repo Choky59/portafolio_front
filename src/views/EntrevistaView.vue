@@ -211,7 +211,7 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
         <template v-if="respuesta">
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
           <p v-if="respuesta.texto" class="ent__decir">
-            <span v-for="(o, i) in oraciones" :key="i" class="ent__oracion" :class="{ 'ent__oracion--gris': i % 2 }">{{ o }} </span>
+            <span v-for="(o, i) in oraciones" :key="i" class="ent__oracion" :class="{ 'ent__oracion--gris': i % 2 }">{{ o }}</span>
           </p>
           <template v-else>
             <h1 class="ent__titular">{{ respuesta.titular }}</h1>
@@ -339,6 +339,10 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
 }
 .ent__oracion {
   color: #ffffff;
+}
+/* The space between sentences, a bit wider than a normal one */
+.ent__oracion + .ent__oracion {
+  margin-left: 0.45em;
 }
 .ent__oracion--gris {
   color: #a8a8a8;
