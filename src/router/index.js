@@ -99,6 +99,20 @@ const routes = [
         meta: { title: 'Entrevista · Panel' },
       },
       {
+        // Copiloto de entrevistas: every interview it listened to (several per PC), to review them
+        path: 'entrevista/historial',
+        name: 'admin-entrevista-historial',
+        component: () => import('../views/admin/EntrevistasHistorialView.vue'),
+        meta: { title: 'Historial · Entrevista · Panel' },
+      },
+      {
+        // One interview: each question, what the copilot said, and the feedback
+        path: 'entrevista/historial/:id',
+        name: 'admin-entrevista-detalle',
+        component: () => import('../views/admin/EntrevistaDetalleView.vue'),
+        meta: { title: 'Entrevista · Historial · Panel' },
+      },
+      {
         // One match: each real player side by side (why one lags and another doesn't)
         path: 'status/:partida',
         name: 'admin-status-partida',

@@ -27,6 +27,8 @@ const { token, cerrar } = useSession()
 const pantalla = computed(() => (['2', '3'].includes(String(route.query.p)) ? '2' : '1'))
 const salaId = computed(() => String(route.params.sala || ''))
 const salaNombre = ref('')
+// The sala's current interview (a PC can have many; each answer is saved in this one)
+const entrevista = ref(null)
 
 const conectado = ref(false)
 const oidos = ref(0)
@@ -74,6 +76,7 @@ function conectar() {
 
   socket.on('estado', (e) => {
     if (e.sala) salaNombre.value = e.sala.nombre
+    entrevista.value = e.entrevista ?? null
     frases.value = e.frases
     oidos.value = e.oidos
     modelo.value = e.modelo
@@ -86,6 +89,7 @@ function conectar() {
     pensando.value = false
   })
   socket.on('oidos', (n) => (oidos.value = n))
+  socket.on('entrevista', (e) => (entrevista.value = e))
   socket.on('oido:parcial', (t) => (parcial.value = t))
   socket.on('oido:frase', (f) => {
     frases.value = f
@@ -185,6 +189,7 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
       <RouterLink :to="{ name: 'admin-entrevista' }" class="ent__volver" aria-label="Volver a las salas">←</RouterLink>
       <span class="ent__punto" :class="{ 'ent__punto--ok': conectado }" :title="conectado ? 'Conectado' : 'Sin conexión'" />
       <span class="ent__sala">{{ salaNombre || salaId }}</span>
+      <span v-if="entrevista" class="ent__entrevista" :title="entrevista.titulo">{{ entrevista.titulo }}</span>
       <span class="ent__oido" :class="{ 'ent__oido--ok': oidos > 0 }">{{ oidos > 0 ? 'oído ✓' : 'sin oído' }}</span>
       <span v-if="pensando" class="ent__pensando">pensando…</span>
       <span class="ent__espacio" />
@@ -293,6 +298,13 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
   color: #f5f0e6;
   font-weight: 600;
   max-width: 30vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ent__entrevista {
+  color: #a8a8a8;
+  max-width: 28vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

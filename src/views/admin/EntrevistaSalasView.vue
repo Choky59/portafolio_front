@@ -3,8 +3,10 @@
  * Copiloto de entrevistas: one card per sala, i.e. per interviewer/escuchar.py running on a PC.
  * While it listens, the card says so and shows what it hears; tapping it opens the sala's screens
  * (/admin/entrevista/:sala, one phone per ?p=1·2).
+ * A PC can have many interviews: the card shows the current one and starts a new one; the past
+ * ones are in the history (/admin/entrevista/historial).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '../../composables/useSession'
 import { conectarEntrevista, hace, pedirPantallaCompleta } from '../../composables/useEntrevista'
@@ -49,6 +51,33 @@ onBeforeUnmount(() => {
   clearInterval(reloj)
 })
 
+// "Nueva entrevista": the small form open on one card at a time
+const nueva = reactive({ sala: '', titulo: '', empresa: '', enviando: false })
+function abrirNueva(s) {
+  Object.assign(nueva, { sala: s.id, titulo: '', empresa: '', enviando: false })
+}
+function pedir(evento, datos) {
+  return new Promise((ok) => {
+    if (!socket?.connected) return ok({ ok: false })
+    socket.timeout(8000).emit(evento, datos, (err, r) => ok(err ? { ok: false } : r))
+  })
+}
+async function crearNueva() {
+  nueva.enviando = true
+  const r = await pedir('entrevista:nueva', { sala: nueva.sala, titulo: nueva.titulo, empresa: nueva.empresa })
+  nueva.enviando = false
+  if (!r?.ok) {
+    error.value = 'No se pudo crear la entrevista.'
+    return
+  }
+  nueva.sala = ''
+}
+async function terminar(s) {
+  if (!confirm(`¿Terminar “${s.entrevista.titulo}”? La siguiente pregunta empieza una nueva.`)) return
+  const r = await pedir('entrevista:terminar', { sala: s.id })
+  if (!r?.ok) error.value = 'No se pudo terminar la entrevista.'
+}
+
 // Full screen right from the tap (the phone above the monitor shows only the copilot)
 function abrir(s, p = '1') {
   pedirPantallaCompleta()
@@ -61,6 +90,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
   <section>
     <header class="ent-salas__cabeza">
       <h2>Entrevista</h2>
+      <RouterLink :to="{ name: 'admin-entrevista-historial' }" class="btn btn--ghost btn--sm">Historial</RouterLink>
       <span class="ent-salas__estado" :class="{ 'ent-salas__estado--ok': conectado }">
         {{ conectado ? 'Conectado al copiloto' : 'Conectando…' }}
       </span>
@@ -90,6 +120,40 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
           <p v-if="s.parcial || s.pregunta" class="sala__oye">“{{ s.parcial || s.pregunta }}”</p>
           <p v-if="s.titular" class="sala__titular">→ {{ s.titular }}</p>
 
+          <div class="sala__entrevista" @click.stop @keydown.enter.stop>
+            <form v-if="nueva.sala === s.id" class="sala__nueva" @submit.prevent="crearNueva">
+              <input v-model="nueva.titulo" class="input" maxlength="120" placeholder="Título (opcional)" />
+              <input v-model="nueva.empresa" class="input" maxlength="120" placeholder="Empresa (opcional)" />
+              <div class="sala__botones">
+                <button type="submit" class="btn btn--sm" :disabled="nueva.enviando">
+                  {{ nueva.enviando ? 'Creando…' : 'Empezar' }}
+                </button>
+                <button type="button" class="btn btn--ghost btn--sm" @click="nueva.sala = ''">Cancelar</button>
+              </div>
+            </form>
+            <template v-else>
+              <p class="sala__actual">
+                <template v-if="s.entrevista">
+                  <span class="muted">Entrevista:</span> <strong>{{ s.entrevista.titulo }}</strong>
+                  <span v-if="s.entrevista.empresa" class="muted"> · {{ s.entrevista.empresa }}</span>
+                </template>
+                <span v-else class="muted">Sin entrevista: la primera pregunta crea una.</span>
+              </p>
+              <div class="sala__botones">
+                <button type="button" class="btn btn--ghost btn--sm" @click="abrirNueva(s)">Nueva entrevista</button>
+                <button v-if="s.entrevista" type="button" class="btn btn--ghost btn--sm" @click="terminar(s)">
+                  Terminar
+                </button>
+                <RouterLink
+                  :to="{ name: 'admin-entrevista-historial', query: { sala: s.id } }"
+                  class="btn btn--ghost btn--sm"
+                >
+                  Entrevistas
+                </RouterLink>
+              </div>
+            </template>
+          </div>
+
           <div class="sala__pantallas" @click.stop>
             <span class="muted">Pantallas:</span>
             <button v-for="p in ['1', '2']" :key="p" type="button" class="btn btn--ghost btn--sm" @click="abrir(s, p)">
@@ -116,6 +180,10 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.ent-salas__cabeza h2 {
+  margin-right: auto;
 }
 
 .ent-salas__estado {
@@ -197,6 +265,29 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
   margin: 0;
   font-weight: 600;
   color: var(--accent);
+}
+
+.sala__entrevista {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  cursor: default;
+}
+
+.sala__actual {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.sala__nueva {
+  display: grid;
+  gap: 6px;
+}
+
+.sala__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .sala__pantallas {
