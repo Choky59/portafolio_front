@@ -118,6 +118,14 @@ const routes = [
     meta: { title: 'Control · Carreras en Hermosillo', noindex: true },
   },
   {
+    // Copiloto de entrevistas: the phones above the monitor (?p=1|2|3). Only works with the
+    // backend running locally with OPENAI_API_KEY + ENTREVISTA_CLAVE (npm run dev:entrevista)
+    path: '/entrevista',
+    name: 'entrevista',
+    component: () => import('../views/EntrevistaView.vue'),
+    meta: { title: 'Entrevista', noindex: true, pantallaCompleta: true },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'no-encontrado',
     component: () => import('../views/NotFoundView.vue'),

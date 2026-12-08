@@ -2,12 +2,17 @@
 import { useTheme } from './composables/useTheme'
 import { config } from './config'
 import DialogoPropuesta from './components/DialogoPropuesta.vue'
+import { useRoute } from 'vue-router'
 
 const { temaEfectivo, alternar } = useTheme()
 const anio = new Date().getFullYear()
+// Full-screen pages (the interview phones) show only their view, without the site's bar and footer
+const route = useRoute()
 </script>
 
 <template>
+  <RouterView v-if="route.meta.pantallaCompleta" />
+  <template v-else>
   <a class="skip-link" href="#contenido">Saltar al contenido</a>
 
   <nav class="barra" aria-label="Principal">
@@ -51,6 +56,7 @@ const anio = new Date().getFullYear()
   </footer>
 
   <DialogoPropuesta />
+  </template>
 </template>
 
 <style scoped>

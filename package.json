@@ -10,12 +10,14 @@
     "dev": "vite",
     "dev:back": "npm --prefix ../portafolio_back run dev",
     "dev:full": "concurrently -n back,front -c yellow,cyan \"npm:dev:back\" \"npm:dev\"",
+    "dev:entrevista": "concurrently -n back,front -c yellow,cyan \"npm:dev:back\" \"vite --host\"",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@googlemaps/markerclusterer": "^2.6.2",
     "qrcode": "^1.5.4",
+    "socket.io-client": "^4.8.4",
     "three": "^0.186.1",
     "vue": "^3.5.0",
     "vue-router": "^4.5.0"
