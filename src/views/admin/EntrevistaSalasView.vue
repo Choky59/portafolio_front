@@ -2,7 +2,7 @@
 /**
  * Copiloto de entrevistas: one card per sala, i.e. per interviewer/escuchar.py running on a PC.
  * While it listens, the card says so and shows what it hears; tapping it opens the sala's screens
- * (/admin/entrevista/:sala, one phone per ?p=1·2·3).
+ * (/admin/entrevista/:sala, one phone per ?p=1·2).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -92,7 +92,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
 
           <div class="sala__pantallas" @click.stop>
             <span class="muted">Pantallas:</span>
-            <button v-for="p in ['1', '2', '3']" :key="p" type="button" class="btn btn--ghost btn--sm" @click="abrir(s, p)">
+            <button v-for="p in ['1', '2']" :key="p" type="button" class="btn btn--ghost btn--sm" @click="abrir(s, p)">
               {{ p }}
             </button>
           </div>

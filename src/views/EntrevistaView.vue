@@ -1,10 +1,9 @@
 <script setup>
 /**
- * Copiloto de entrevistas: one of the three phones above the monitor, inside one sala (the PC
+ * Copiloto de entrevistas: one of the two phones above the monitor, inside one sala (the PC
  * where interviewer/escuchar.py runs, see /admin/entrevista).
- *   ?p=1  the answer (headline + 3 points), big
- *   ?p=2  the example project
- *   ?p=3  what the interviewer is saying, keywords and the buttons
+ *   ?p=1  what to say, big
+ *   ?p=2  the example project, what the interviewer is saying and the buttons
  * Talks to the backend's Socket.IO namespace /entrevista (see portafolio_back/src/entrevista),
  * entered with the admin session.
  */
@@ -24,7 +23,8 @@ const LETRA_KEY = 'entrevista:letra'
 const route = useRoute()
 const router = useRouter()
 const { token, cerrar } = useSession()
-const pantalla = computed(() => (['1', '2', '3'].includes(String(route.query.p)) ? String(route.query.p) : '1'))
+// Two phones: 1 = what to say, 2 = the rest (an old ?p=3 link opens 2)
+const pantalla = computed(() => (['2', '3'].includes(String(route.query.p)) ? '2' : '1'))
 const salaId = computed(() => String(route.params.sala || ''))
 const salaNombre = ref('')
 
@@ -107,7 +107,7 @@ function conectar() {
   socket.on('respuesta:fin', (a) => {
     mostrar(a)
     pensando.value = false
-    if (pantalla.value !== '3') frases.value = []
+    if (pantalla.value !== '2') frases.value = []
   })
   socket.on('respuesta:nada', ({ id }) => {
     if (pendiente?.id === id) pensando.value = false
@@ -186,7 +186,7 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
       <span class="ent__oido" :class="{ 'ent__oido--ok': oidos > 0 }">{{ oidos > 0 ? 'oído ✓' : 'sin oído' }}</span>
       <span v-if="pensando" class="ent__pensando">pensando…</span>
       <span class="ent__espacio" />
-      <button v-for="p in ['1', '2', '3']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
+      <button v-for="p in ['1', '2']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
         {{ p }}
       </button>
       <button class="ent__tab" aria-label="Letra más chica" @click="letra = Math.max(0.6, +(letra - 0.1).toFixed(1))">A−</button>
@@ -220,31 +220,23 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
         <p v-else class="ent__vacio">Esperando una pregunta…</p>
       </section>
 
-      <!-- 2: the example project -->
-      <section v-else-if="pantalla === '2'" class="ent__cuerpo">
-        <template v-if="ejemplo">
-          <p class="ent__etiqueta">Example{{ proyecto ? ` · ${proyecto.anios}` : '' }}</p>
-          <h1 class="ent__proyecto">{{ proyecto?.titulo ?? ejemplo.proyecto }}</h1>
-          <p class="ent__frase">{{ ejemplo.frase }}</p>
-          <!-- What made it hard and what it did, not the stack: that is what sounds senior -->
-          <template v-if="proyecto">
-            <template v-if="proyecto.retos?.length">
-              <p class="ent__etiqueta">The hard part</p>
-              <p v-for="(r, i) in proyecto.retos" :key="i" class="ent__desc">{{ r }}</p>
-            </template>
-            <p class="ent__etiqueta">What it is</p>
-            <p class="ent__desc">{{ proyecto.resumen }}</p>
+      <!-- 2: the example project (one short sentence to say), what is being heard and the buttons -->
+      <section v-else class="ent__cuerpo ent__cuerpo--dos">
+        <div class="ent__ejemplo">
+          <template v-if="ejemplo">
+            <p class="ent__etiqueta">Example{{ proyecto ? ` · ${proyecto.anios}` : '' }}</p>
+            <h1 class="ent__proyecto">{{ proyecto?.titulo ?? ejemplo.proyecto }}</h1>
+            <p class="ent__frase">{{ ejemplo.frase }}</p>
           </template>
-        </template>
-        <p v-else class="ent__vacio">Aquí sale el proyecto de ejemplo.</p>
-      </section>
+          <p v-else class="ent__vacio ent__vacio--chico">Aquí sale el proyecto de ejemplo.</p>
+          <div v-if="respuesta?.palabrasClave?.length" class="ent__chips">
+            <span v-for="k in respuesta.palabrasClave" :key="k" class="ent__chip ent__chip--clave">{{ k }}</span>
+          </div>
+        </div>
 
-      <!-- 3: what is being heard + controls -->
-      <section v-else class="ent__cuerpo ent__cuerpo--oido">
-        <p class="ent__etiqueta">Escuchando{{ modelo ? ` · ${modelo}` : '' }}</p>
-        <p class="ent__escuchado">{{ escuchado || '…' }}</p>
-        <div v-if="respuesta?.palabrasClave?.length" class="ent__chips">
-          <span v-for="k in respuesta.palabrasClave" :key="k" class="ent__chip ent__chip--clave">{{ k }}</span>
+        <div class="ent__oyendo">
+          <p class="ent__etiqueta">Escuchando{{ modelo ? ` · ${modelo}` : '' }}</p>
+          <p class="ent__escuchado">{{ escuchado || '…' }}</p>
         </div>
         <div class="ent__botones">
           <button @click="forzar">Responder ya</button>
@@ -355,10 +347,6 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
 .ent__puntos li + li {
   margin-top: 0.45em;
 }
-.ent__puntos--chicos {
-  font-size: 1em;
-  margin-top: 0.8em;
-}
 .ent__pregunta {
   margin-top: 1.2em;
   font-size: 0.8em;
@@ -386,10 +374,6 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
   line-height: 1.3;
   margin: 0 0 0.8em;
 }
-.ent__desc {
-  color: #b8af9c;
-  margin: 0 0 0.8em;
-}
 .ent__chips {
   display: flex;
   flex-wrap: wrap;
@@ -407,16 +391,39 @@ const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
   color: var(--accent);
   font-size: 1.05em;
 }
+.ent__cuerpo--dos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+.ent__ejemplo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ent__oyendo {
+  border-top: 1px solid #222;
+  padding-top: 8px;
+}
 .ent__escuchado {
-  font-size: 1.15em;
+  margin: 0;
+  font-size: 0.95em;
   line-height: 1.35;
-  min-height: 4em;
+  color: #b8af9c;
+  /* Only the latest lines: the question so far */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ent__vacio--chico {
+  margin-top: 15vh;
 }
 .ent__botones {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 8px;
-  margin-top: 1em;
 }
 .ent__botones button {
   padding: 14px 8px;
