@@ -35,7 +35,7 @@ const cargando = ref(true)
 const error = ref('')
 const aviso = ref('')
 const guardando = ref(false)
-const form = reactive({ titulo: '', empresa: '', puesto: '', notas: '', retroalimentacion: '' })
+const form = reactive({ titulo: '', empresa: '', puesto: '', descripcion: '', notas: '', retroalimentacion: '' })
 // The note being written for each question (saved when leaving the box)
 const notas = reactive({})
 
@@ -214,6 +214,22 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
           </label>
         </div>
         <label class="field">
+          <span>Descripción del puesto</span>
+          <textarea
+            v-model="form.descripcion"
+            class="input det__texto det__texto--grande"
+            maxlength="15000"
+            placeholder="Pega la oferta: el copiloto adapta las respuestas al rol."
+          />
+        </label>
+        <div v-if="entrevista.enfoque" class="det__copiloto">
+          <p class="muted det__copiloto-titulo">Cómo te presenta el copiloto para este puesto</p>
+          <pre class="det__enfoque">{{ entrevista.enfoque }}</pre>
+        </div>
+        <p v-else-if="entrevista.descripcion" class="muted det__copiloto-titulo">
+          El copiloto prepara el resumen del puesto en cuanto esté escuchando en {{ entrevista.salaNombre }}.
+        </p>
+        <label class="field">
           <span>Retroalimentación recibida</span>
           <textarea
             v-model="form.retroalimentacion"
@@ -222,6 +238,15 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
             placeholder="Pega aquí lo que te dijo el reclutador o el coach: qué salió bien y qué mejorar."
           />
         </label>
+        <div v-if="entrevista.lecciones?.length" class="det__copiloto">
+          <p class="muted det__copiloto-titulo">Lecciones que el copiloto aplica en tus próximas entrevistas</p>
+          <ul class="det__lecciones">
+            <li v-for="l in entrevista.lecciones" :key="l">{{ l }}</li>
+          </ul>
+        </div>
+        <p v-else-if="entrevista.retroalimentacion" class="muted det__copiloto-titulo">
+          El copiloto saca lecciones de esta retroalimentación en unos minutos.
+        </p>
         <label class="field">
           <span>Mis notas</span>
           <textarea
@@ -249,7 +274,11 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
           <p class="det__oido">“{{ p.pregunta }}”</p>
           <p class="det__dicho">{{ p.texto || '(sin respuesta)' }}</p>
           <p v-if="p.ejemplo" class="muted det__ejemplo">
-            Ejemplo: <strong>{{ p.ejemplo.proyecto }}</strong> — {{ p.ejemplo.frase }}
+            {{ p.ejemplo.proyecto === 'illustrative' ? 'Ejemplo ilustrativo' : 'Ejemplo' }}<template
+              v-if="p.ejemplo.proyecto !== 'illustrative'"
+            >
+              (<strong>{{ p.ejemplo.proyecto }}</strong>)</template
+            >: {{ p.ejemplo.frase }}
           </p>
           <label class="field det__nota">
             <span class="muted">Retroalimentación de esta respuesta</span>
@@ -331,6 +360,31 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
 
 .det__texto--grande {
   min-height: 140px;
+}
+
+.det__copiloto {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  background: rgba(127, 127, 127, 0.08);
+  border-radius: 6px;
+}
+
+.det__copiloto-titulo {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+}
+
+.det__enfoque {
+  margin: 0;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.det__lecciones {
+  margin: 0;
+  padding-left: 18px;
 }
 
 .det__guardar {

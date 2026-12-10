@@ -1,9 +1,11 @@
 <script setup>
 /**
- * Copiloto de entrevistas: one of the two phones above the monitor, inside one sala (the PC
- * where interviewer/escuchar.py runs, see /admin/entrevista).
+ * Copiloto de entrevistas: one of the phones above the monitor, inside one sala (the PC where
+ * interviewer/escuchar.py runs, see /admin/entrevista).
  *   ?p=1  what to say, big
- *   ?p=2  the example project, what the interviewer is saying and the buttons
+ *   ?p=2  the code of a coding exercise, the example to say right after screen 1 (a real one
+ *         from a project, or an illustrative scenario when none fits) and what is being heard
+ *   ?p=3  actions: screenshot of the PC solved by the AI, answer now, another answer, clear
  * Talks to the backend's Socket.IO namespace /entrevista (see portafolio_back/src/entrevista),
  * entered with the admin session.
  */
@@ -23,8 +25,8 @@ const LETRA_KEY = 'entrevista:letra'
 const route = useRoute()
 const router = useRouter()
 const { token, cerrar } = useSession()
-// Two phones: 1 = what to say, 2 = the rest (an old ?p=3 link opens 2)
-const pantalla = computed(() => (['2', '3'].includes(String(route.query.p)) ? '2' : '1'))
+// 1 = what to say, 2 = code and example, 3 = actions
+const pantalla = computed(() => (['2', '3'].includes(String(route.query.p)) ? String(route.query.p) : '1'))
 const salaId = computed(() => String(route.params.sala || ''))
 const salaNombre = ref('')
 // The sala's current interview (a PC can have many; each answer is saved in this one)
@@ -74,7 +76,10 @@ function conectar() {
     if (s) salaNombre.value = s.nombre
   })
 
+  socket.on('captura', (c) => (captura.value = c))
+  socket.on('captura:estado', ({ capturando: c }) => (capturando.value = c))
   socket.on('estado', (e) => {
+    if (e.captura !== undefined) captura.value = e.captura
     if (e.sala) salaNombre.value = e.sala.nombre
     entrevista.value = e.entrevista ?? null
     frases.value = e.frases
@@ -134,7 +139,24 @@ function cambiarPantalla(p) {
   router.replace({ query: { ...route.query, p } })
 }
 
-const forzar = () => socket?.emit('respuesta:forzar')
+const forzar = () => {
+  error.value = ''
+  socket?.emit('respuesta:forzar')
+}
+// The PC's screen, solved by the AI (escuchar.py takes it)
+const captura = ref(null)
+const capturando = ref(false)
+const capturaGrande = ref(false)
+function capturar() {
+  error.value = ''
+  capturando.value = true
+  socket?.timeout(8000).emit('captura:pedir', {}, (err, r) => {
+    if (err || !r?.ok) {
+      capturando.value = false
+      error.value = r?.error === 'sin-oido' ? 'escuchar.py no está conectado en esta PC' : 'No se pudo pedir la captura'
+    }
+  })
+}
 const otra = () => socket?.emit('respuesta:otra')
 const limpiar = () => socket?.emit('pregunta:limpiar')
 
@@ -179,6 +201,9 @@ onBeforeUnmount(() => {
 
 const escuchado = computed(() => [...frases.value, parcial.value].filter(Boolean).join(' '))
 const ejemplo = computed(() => respuesta.value?.ejemplo ?? null)
+// No real experience fits: a practical scenario to make the point (never said as something done)
+const ilustrativo = computed(() => ejemplo.value?.proyecto === 'illustrative')
+const oracionesEjemplo = computed(() => (ejemplo.value?.frase ?? '').split(/(?<=[.!?])\s+/).filter(Boolean))
 // The answer split in sentences: they alternate white / light gray, so you see where each one ends
 const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?])\s+/).filter(Boolean))
 </script>
@@ -193,7 +218,7 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
       <span class="ent__oido" :class="{ 'ent__oido--ok': oidos > 0 }">{{ oidos > 0 ? 'oído ✓' : 'sin oído' }}</span>
       <span v-if="pensando" class="ent__pensando">pensando…</span>
       <span class="ent__espacio" />
-      <button v-for="p in ['1', '2']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
+      <button v-for="p in ['1', '2', '3']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
         {{ p }}
       </button>
       <button class="ent__tab" aria-label="Letra más chica" @click="letra = Math.max(0.6, +(letra - 0.1).toFixed(1))">A−</button>
@@ -229,15 +254,32 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
         <p v-else class="ent__vacio">Esperando una pregunta…</p>
       </section>
 
-      <!-- 2: the example project (one short sentence to say), what is being heard and the buttons -->
-      <section v-else class="ent__cuerpo ent__cuerpo--dos">
+      <!-- 2: a coding exercise's code, the example said right after screen 1, and what is being heard -->
+      <section v-else-if="pantalla === '2'" class="ent__cuerpo ent__cuerpo--dos">
         <div class="ent__ejemplo">
-          <template v-if="ejemplo">
-            <p class="ent__etiqueta">Example{{ proyecto ? ` · ${proyecto.anios}` : '' }}</p>
-            <h1 class="ent__proyecto">{{ proyecto?.titulo ?? ejemplo.proyecto }}</h1>
-            <p class="ent__frase">{{ ejemplo.frase }}</p>
+          <template v-if="respuesta?.codigo">
+            <p class="ent__etiqueta">Code</p>
+            <pre class="ent__codigo">{{ respuesta.codigo }}</pre>
           </template>
-          <p v-else class="ent__vacio ent__vacio--chico">Aquí sale el proyecto de ejemplo.</p>
+          <template v-if="ejemplo">
+            <p class="ent__etiqueta">
+              <template v-if="ilustrativo">Illustrative example</template>
+              <template v-else>
+                Example · <span class="ent__proyecto">{{ proyecto?.titulo ?? ejemplo.proyecto }}</span>
+                {{ proyecto?.anios ? ` · ${proyecto.anios}` : '' }}
+              </template>
+            </p>
+            <p class="ent__decir ent__decir--ejemplo">
+              <span
+                v-for="(o, i) in oracionesEjemplo"
+                :key="i"
+                class="ent__oracion"
+                :class="{ 'ent__oracion--gris': i % 2 }"
+                >{{ o }}</span
+              >
+            </p>
+          </template>
+          <p v-else class="ent__vacio ent__vacio--chico">Aquí sale el ejemplo que dices después de la respuesta.</p>
           <div v-if="respuesta?.palabrasClave?.length" class="ent__chips">
             <span v-for="k in respuesta.palabrasClave" :key="k" class="ent__chip ent__chip--clave">{{ k }}</span>
           </div>
@@ -247,10 +289,36 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
           <p class="ent__etiqueta">Escuchando{{ modelo ? ` · ${modelo}` : '' }}</p>
           <p class="ent__escuchado">{{ escuchado || '…' }}</p>
         </div>
-        <div class="ent__botones">
-          <button @click="forzar">Responder ya</button>
-          <button @click="otra">Otra</button>
-          <button class="ent__secundario" @click="limpiar">Limpiar</button>
+      </section>
+
+      <!-- 3: actions -->
+      <section v-else class="ent__cuerpo ent__cuerpo--dos">
+        <div class="ent__acciones">
+          <button class="ent__accion" :disabled="capturando || oidos === 0" @click="capturar">
+            {{ capturando ? 'Capturando…' : '📷 Capturar y resolver' }}
+          </button>
+          <button class="ent__accion" @click="forzar">Responder ahora</button>
+          <button class="ent__accion ent__secundario" :disabled="!respuesta" @click="otra">Otra respuesta</button>
+          <button class="ent__accion ent__secundario" @click="limpiar">Limpiar</button>
+        </div>
+        <p v-if="oidos === 0" class="ent__nota">escuchar.py no está conectado: la captura no está disponible.</p>
+        <p v-else-if="pensando" class="ent__nota">Pensando…</p>
+
+        <div class="ent__captura">
+          <template v-if="captura">
+            <p class="ent__etiqueta">Última captura · {{ new Date(captura.en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) }}</p>
+            <img :src="captura.imagen" alt="Captura de la pantalla de la PC" class="ent__captura-img" @click="capturaGrande = true" />
+          </template>
+          <p v-else class="ent__vacio ent__vacio--chico">Aquí sale la captura de la pantalla de la PC.</p>
+        </div>
+
+        <div class="ent__oyendo">
+          <p class="ent__etiqueta">Escuchando{{ modelo ? ` · ${modelo}` : '' }}</p>
+          <p class="ent__escuchado">{{ escuchado || '…' }}</p>
+        </div>
+
+        <div v-if="capturaGrande && captura" class="ent__visor" @click="capturaGrande = false">
+          <img :src="captura.imagen" alt="Captura de la pantalla de la PC" />
         </div>
       </section>
 
@@ -389,16 +457,13 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
   color: #8a8270;
 }
 .ent__proyecto {
-  margin: 0 0 0.4em;
-  font-family: var(--font-body);
-  font-size: 1.5em;
   color: var(--accent);
+  text-transform: none;
+  letter-spacing: normal;
   word-break: break-word;
 }
-.ent__frase {
-  font-size: 1.3em;
-  line-height: 1.3;
-  margin: 0 0 0.8em;
+.ent__decir--ejemplo {
+  margin-bottom: 0.6em;
 }
 .ent__chips {
   display: flex;
@@ -446,21 +511,69 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
 .ent__vacio--chico {
   margin-top: 15vh;
 }
-.ent__botones {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 8px;
+.ent__codigo {
+  margin: 0 0 0.8em;
+  padding: 10px 12px;
+  max-height: 55vh;
+  overflow: auto;
+  border-radius: 10px;
+  background: #15130f;
+  border: 1px solid #2a2620;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  line-height: 1.4;
+  white-space: pre;
 }
-.ent__botones button {
-  padding: 14px 8px;
+.ent__acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ent__nota {
+  margin: 0;
+  font-size: 0.85em;
+  color: #8a8270;
+}
+.ent__captura {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ent__captura-img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #2a2620;
+  cursor: zoom-in;
+}
+.ent__visor {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: auto;
+  background: #000;
+  cursor: zoom-out;
+}
+.ent__visor img {
+  display: block;
+  min-width: 100%;
+  max-width: none;
+  height: auto;
+}
+.ent__accion {
+  padding: 18px 8px;
   border: 0;
   border-radius: 12px;
   background: var(--accent);
   color: #111;
   font: inherit;
+  font-size: 1.05em;
   font-weight: 700;
 }
-.ent__botones .ent__secundario {
+.ent__accion:disabled {
+  opacity: 0.45;
+}
+.ent__accion.ent__secundario {
   background: #2a2620;
   color: #f5f0e6;
 }

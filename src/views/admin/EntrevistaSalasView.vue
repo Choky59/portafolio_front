@@ -2,7 +2,7 @@
 /**
  * Copiloto de entrevistas: one card per sala, i.e. per interviewer/escuchar.py running on a PC.
  * While it listens, the card says so and shows what it hears; tapping it opens the sala's screens
- * (/admin/entrevista/:sala, one phone per ?p=1·2).
+ * (/admin/entrevista/:sala, one phone per ?p=1·2·3).
  * A PC can have many interviews: the card shows the current one and starts a new one; the past
  * ones are in the history (/admin/entrevista/historial).
  */
@@ -52,9 +52,9 @@ onBeforeUnmount(() => {
 })
 
 // "Nueva entrevista": the small form open on one card at a time
-const nueva = reactive({ sala: '', titulo: '', empresa: '', enviando: false })
+const nueva = reactive({ sala: '', titulo: '', empresa: '', descripcion: '', enviando: false })
 function abrirNueva(s) {
-  Object.assign(nueva, { sala: s.id, titulo: '', empresa: '', enviando: false })
+  Object.assign(nueva, { sala: s.id, titulo: '', empresa: '', descripcion: '', enviando: false })
 }
 function pedir(evento, datos) {
   return new Promise((ok) => {
@@ -64,7 +64,12 @@ function pedir(evento, datos) {
 }
 async function crearNueva() {
   nueva.enviando = true
-  const r = await pedir('entrevista:nueva', { sala: nueva.sala, titulo: nueva.titulo, empresa: nueva.empresa })
+  const r = await pedir('entrevista:nueva', {
+    sala: nueva.sala,
+    titulo: nueva.titulo,
+    empresa: nueva.empresa,
+    descripcion: nueva.descripcion,
+  })
   nueva.enviando = false
   if (!r?.ok) {
     error.value = 'No se pudo crear la entrevista.'
@@ -124,6 +129,12 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
             <form v-if="nueva.sala === s.id" class="sala__nueva" @submit.prevent="crearNueva">
               <input v-model="nueva.titulo" class="input" maxlength="120" placeholder="Título (opcional)" />
               <input v-model="nueva.empresa" class="input" maxlength="120" placeholder="Empresa (opcional)" />
+              <textarea
+                v-model="nueva.descripcion"
+                class="input sala__descripcion"
+                maxlength="15000"
+                placeholder="Pega la descripción del puesto: las respuestas se adaptan al rol (opcional)"
+              />
               <div class="sala__botones">
                 <button type="submit" class="btn btn--sm" :disabled="nueva.enviando">
                   {{ nueva.enviando ? 'Creando…' : 'Empezar' }}
@@ -136,6 +147,9 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
                 <template v-if="s.entrevista">
                   <span class="muted">Entrevista:</span> <strong>{{ s.entrevista.titulo }}</strong>
                   <span v-if="s.entrevista.empresa" class="muted"> · {{ s.entrevista.empresa }}</span>
+                  <span v-if="s.entrevista.conDescripcion" class="muted">
+                    · {{ s.entrevista.conEnfoque ? 'adaptada al puesto' : 'leyendo el puesto…' }}
+                  </span>
                 </template>
                 <span v-else class="muted">Sin entrevista: la primera pregunta crea una.</span>
               </p>
@@ -156,7 +170,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
 
           <div class="sala__pantallas" @click.stop>
             <span class="muted">Pantallas:</span>
-            <button v-for="p in ['1', '2']" :key="p" type="button" class="btn btn--ghost btn--sm" @click="abrir(s, p)">
+            <button v-for="p in ['1', '2', '3']" :key="p" type="button" class="btn btn--ghost btn--sm" @click="abrir(s, p)">
               {{ p }}
             </button>
           </div>
@@ -282,6 +296,13 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
 .sala__nueva {
   display: grid;
   gap: 6px;
+}
+
+.sala__descripcion {
+  min-height: 110px;
+  resize: vertical;
+  font: inherit;
+  font-size: 0.85rem;
 }
 
 .sala__botones {
