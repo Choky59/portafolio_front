@@ -261,9 +261,6 @@ async function ajustarLetra() {
 watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo], ajustarLetra, { flush: 'post' })
 onMounted(() => window.addEventListener('resize', ajustarLetra))
 onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
-const etiquetaEjemplo = computed(() =>
-  ilustrativo.value ? 'illustrative' : `real · ${proyecto.value?.titulo ?? ejemplo.value?.proyecto ?? ''}`,
-)
 </script>
 
 <template>
@@ -300,7 +297,6 @@ const etiquetaEjemplo = computed(() =>
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
           <p v-if="respuesta.texto" class="ent__decir">
             <template v-for="p in parte1" :key="p.i">
-              <span v-if="p.primera" class="ent__marca" :class="{ 'ent__marca--real': !ilustrativo }">{{ etiquetaEjemplo }}</span>
               <span class="ent__oracion" :class="{ 'ent__oracion--gris': p.i % 2 }">{{ p.t }}</span>
             </template>
             <span v-if="parte2.length" class="ent__sigue">→ 2</span>
@@ -321,7 +317,6 @@ const etiquetaEjemplo = computed(() =>
         <div ref="caja2" class="ent__ejemplo">
           <p v-if="parte2.length" class="ent__decir">
             <template v-for="p in parte2" :key="p.i">
-              <span v-if="p.primera" class="ent__marca" :class="{ 'ent__marca--real': !ilustrativo }">{{ etiquetaEjemplo }}</span>
               <span class="ent__oracion" :class="{ 'ent__oracion--gris': p.i % 2 }">{{ p.t }}</span>
             </template>
           </p>
@@ -515,31 +510,7 @@ const etiquetaEjemplo = computed(() =>
   word-break: break-word;
 }
 /* Where the example starts inside the answer: lived (accent) or only illustrative (gray) */
-.ent__marca {
-  display: inline-block;
-  margin: 0 0.35em 0 0.45em;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid #3a3426;
-  font-size: 0.5em;
-  vertical-align: middle;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #8a8270;
-}
-.ent__marca--real {
-  border-color: var(--accent);
-  color: var(--accent);
-  text-transform: none;
-  letter-spacing: normal;
-}
-.ent__decir > .ent__marca:first-child {
-  margin-left: 0;
-}
-.ent__marca + .ent__oracion {
-  margin-left: 0;
-}
-.ent__sigue {
+.ent__decir > .ent__sigue {
   margin-left: 0.5em;
   font-size: 0.6em;
   color: var(--accent);
