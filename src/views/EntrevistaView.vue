@@ -9,7 +9,7 @@
  * Talks to the backend's Socket.IO namespace /entrevista (see portafolio_back/src/entrevista),
  * entered with the admin session.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '../composables/useSession'
 import {
@@ -240,6 +240,27 @@ const corte = computed(() => {
 })
 const parte1 = computed(() => partes.value.slice(0, corte.value))
 const parte2 = computed(() => partes.value.slice(corte.value))
+/*
+ * Fit to the screen: the 520-character cut is only an estimate (phones and font sizes differ), so after every
+ * change each screen shrinks its answer text step by step until nothing runs past the bottom. It never grows
+ * above the A+/A− size, and never goes below 55% of it.
+ */
+const caja1 = ref(null)
+const caja2 = ref(null)
+async function ajustarLetra() {
+  await nextTick()
+  const caja = pantalla.value === '1' ? caja1.value : pantalla.value === '2' ? caja2.value : null
+  if (!caja) return
+  let a = 1
+  caja.style.setProperty('--ajuste', a)
+  while (caja.scrollHeight > caja.clientHeight + 1 && a > 0.55) {
+    a = +(a - 0.05).toFixed(2)
+    caja.style.setProperty('--ajuste', a)
+  }
+}
+watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo], ajustarLetra, { flush: 'post' })
+onMounted(() => window.addEventListener('resize', ajustarLetra))
+onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
 const etiquetaEjemplo = computed(() =>
   ilustrativo.value ? 'illustrative' : `real · ${proyecto.value?.titulo ?? ejemplo.value?.proyecto ?? ''}`,
 )
@@ -274,7 +295,7 @@ const etiquetaEjemplo = computed(() =>
       <p v-if="error" class="ent__error">{{ error }}</p>
 
       <!-- 1: what to say -->
-      <section v-if="pantalla === '1'" class="ent__cuerpo">
+      <section v-if="pantalla === '1'" ref="caja1" class="ent__cuerpo">
         <template v-if="respuesta">
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
           <p v-if="respuesta.texto" class="ent__decir">
@@ -297,7 +318,7 @@ const etiquetaEjemplo = computed(() =>
 
       <!-- 2: the rest of the answer (it goes on where screen 1 ends), a coding exercise's code, and what is being heard -->
       <section v-else-if="pantalla === '2'" class="ent__cuerpo ent__cuerpo--dos">
-        <div class="ent__ejemplo">
+        <div ref="caja2" class="ent__ejemplo">
           <p v-if="parte2.length" class="ent__decir">
             <template v-for="p in parte2" :key="p.i">
               <span v-if="p.primera" class="ent__marca" :class="{ 'ent__marca--real': !ilustrativo }">{{ etiquetaEjemplo }}</span>
@@ -460,7 +481,7 @@ const etiquetaEjemplo = computed(() =>
 }
 .ent__decir {
   margin: 0;
-  font-size: 1.45em;
+  font-size: calc(1.45em * var(--ajuste, 1));
   line-height: 1.35;
 }
 .ent__puntos {
