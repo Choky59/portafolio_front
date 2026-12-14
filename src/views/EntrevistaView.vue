@@ -206,6 +206,43 @@ const ilustrativo = computed(() => ejemplo.value?.proyecto === 'illustrative')
 const oracionesEjemplo = computed(() => (ejemplo.value?.frase ?? '').split(/(?<=[.!?])\s+/).filter(Boolean))
 // The answer split in sentences: they alternate white / light gray, so you see where each one ends
 const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?])\s+/).filter(Boolean))
+/*
+ * Screens 1 and 2 are ONE answer: what to say and then its example, as a single list of sentences. Screen 1
+ * takes whole sentences while they fit (about 8 lines, ~85 words, at the normal font size in landscape) and
+ * screen 2 goes on with the next one, so a sentence is never cut between the two phones. A fixed budget, not
+ * "the middle": while the answer streams in, a sentence never jumps from one screen to the other.
+ * The white / gray alternation runs across both, and the example's first sentence carries a small label (real or illustrative).
+ */
+const CABEN_EN_1 = 520
+const espacios = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+// The example now comes woven into the answer (the server sends which sentences it is): it isn't added again at the end
+const ejemploDentro = computed(() => !!ejemplo.value?.frase && espacios(respuesta.value?.texto).includes(espacios(ejemplo.value.frase)))
+const partes = computed(() => {
+  if (!ejemploDentro.value)
+    return [
+      ...oraciones.value.map((t) => ({ t, ejemplo: false })),
+      ...oracionesEjemplo.value.map((t, i) => ({ t, ejemplo: true, primera: i === 0 })),
+    ].map((p, i) => ({ ...p, i }))
+  // Woven in: only a real (lived) example carries a small mark where it starts; an illustrative one just reads as part of the answer
+  const primera = espacios(oracionesEjemplo.value[0])
+  return oraciones.value.map((t, i) => ({ t, i, ejemplo: false, primera: !ilustrativo.value && espacios(t) === primera }))
+})
+const corte = computed(() => {
+  let suma = 0
+  let k = 0
+  for (const p of partes.value) {
+    // The first sentence always goes on screen 1; after it, only a sentence that fits entirely
+    if (k > 0 && suma + p.t.length > CABEN_EN_1) break
+    suma += p.t.length + 1
+    k++
+  }
+  return k
+})
+const parte1 = computed(() => partes.value.slice(0, corte.value))
+const parte2 = computed(() => partes.value.slice(corte.value))
+const etiquetaEjemplo = computed(() =>
+  ilustrativo.value ? 'illustrative' : `real · ${proyecto.value?.titulo ?? ejemplo.value?.proyecto ?? ''}`,
+)
 </script>
 
 <template>
@@ -241,7 +278,11 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
         <template v-if="respuesta">
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
           <p v-if="respuesta.texto" class="ent__decir">
-            <span v-for="(o, i) in oraciones" :key="i" class="ent__oracion" :class="{ 'ent__oracion--gris': i % 2 }">{{ o }}</span>
+            <template v-for="p in parte1" :key="p.i">
+              <span v-if="p.primera" class="ent__marca" :class="{ 'ent__marca--real': !ilustrativo }">{{ etiquetaEjemplo }}</span>
+              <span class="ent__oracion" :class="{ 'ent__oracion--gris': p.i % 2 }">{{ p.t }}</span>
+            </template>
+            <span v-if="parte2.length" class="ent__sigue">→ 2</span>
           </p>
           <template v-else>
             <h1 class="ent__titular">{{ respuesta.titular }}</h1>
@@ -254,39 +295,29 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
         <p v-else class="ent__vacio">Esperando una pregunta…</p>
       </section>
 
-      <!-- 2: a coding exercise's code, the example said right after screen 1, and what is being heard -->
+      <!-- 2: the rest of the answer (it goes on where screen 1 ends), a coding exercise's code, and what is being heard -->
       <section v-else-if="pantalla === '2'" class="ent__cuerpo ent__cuerpo--dos">
         <div class="ent__ejemplo">
+          <p v-if="parte2.length" class="ent__decir">
+            <template v-for="p in parte2" :key="p.i">
+              <span v-if="p.primera" class="ent__marca" :class="{ 'ent__marca--real': !ilustrativo }">{{ etiquetaEjemplo }}</span>
+              <span class="ent__oracion" :class="{ 'ent__oracion--gris': p.i % 2 }">{{ p.t }}</span>
+            </template>
+          </p>
+          <p v-else-if="respuesta?.texto" class="ent__vacio ent__vacio--chico">(continúa en 1)</p>
+          <p v-else class="ent__vacio ent__vacio--chico">Aquí sigue la respuesta de la pantalla 1.</p>
           <template v-if="respuesta?.codigo">
-            <p class="ent__etiqueta">Code</p>
+            <p class="ent__etiqueta ent__etiqueta--codigo">Code</p>
             <pre class="ent__codigo">{{ respuesta.codigo }}</pre>
           </template>
-          <template v-if="ejemplo">
-            <p class="ent__etiqueta">
-              <template v-if="ilustrativo">Illustrative example</template>
-              <template v-else>
-                Example · <span class="ent__proyecto">{{ proyecto?.titulo ?? ejemplo.proyecto }}</span>
-                {{ proyecto?.anios ? ` · ${proyecto.anios}` : '' }}
-              </template>
-            </p>
-            <p class="ent__decir ent__decir--ejemplo">
-              <span
-                v-for="(o, i) in oracionesEjemplo"
-                :key="i"
-                class="ent__oracion"
-                :class="{ 'ent__oracion--gris': i % 2 }"
-                >{{ o }}</span
-              >
-            </p>
-          </template>
-          <p v-else class="ent__vacio ent__vacio--chico">Aquí sale el ejemplo que dices después de la respuesta.</p>
-          <div v-if="respuesta?.palabrasClave?.length" class="ent__chips">
-            <span v-for="k in respuesta.palabrasClave" :key="k" class="ent__chip ent__chip--clave">{{ k }}</span>
-          </div>
         </div>
 
+        <!-- At the bottom, small: the keywords and what is being heard, so the answer keeps most of the screen -->
         <div class="ent__oyendo">
-          <p class="ent__etiqueta">Escuchando{{ modelo ? ` · ${modelo}` : '' }}</p>
+          <p class="ent__etiqueta ent__etiqueta--fila">
+            <span>Escuchando{{ modelo ? ` · ${modelo}` : '' }}</span>
+            <span v-for="k in respuesta?.palabrasClave ?? []" :key="k" class="ent__chip ent__chip--clave ent__chip--chica">{{ k }}</span>
+          </p>
           <p class="ent__escuchado">{{ escuchado || '…' }}</p>
         </div>
       </section>
@@ -462,8 +493,50 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
   letter-spacing: normal;
   word-break: break-word;
 }
-.ent__decir--ejemplo {
-  margin-bottom: 0.6em;
+/* Where the example starts inside the answer: lived (accent) or only illustrative (gray) */
+.ent__marca {
+  display: inline-block;
+  margin: 0 0.35em 0 0.45em;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #3a3426;
+  font-size: 0.5em;
+  vertical-align: middle;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a8270;
+}
+.ent__marca--real {
+  border-color: var(--accent);
+  color: var(--accent);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.ent__decir > .ent__marca:first-child {
+  margin-left: 0;
+}
+.ent__marca + .ent__oracion {
+  margin-left: 0;
+}
+.ent__sigue {
+  margin-left: 0.5em;
+  font-size: 0.6em;
+  color: var(--accent);
+}
+.ent__etiqueta--fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ent__chip--chica {
+  padding: 0 8px;
+  font-size: 1.1em;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.ent__etiqueta--codigo {
+  margin-top: 0.8em;
 }
 .ent__chips {
   display: flex;
@@ -495,7 +568,7 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
 }
 .ent__oyendo {
   border-top: 1px solid #222;
-  padding-top: 8px;
+  padding-top: 6px;
 }
 .ent__escuchado {
   margin: 0;
@@ -504,7 +577,7 @@ const oraciones = computed(() => (respuesta.value?.texto ?? '').split(/(?<=[.!?]
   color: #b8af9c;
   /* Only the latest lines: the question so far */
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
