@@ -77,9 +77,19 @@ function conectar() {
   })
 
   socket.on('captura', (c) => (captura.value = c))
+  socket.on('captura:opciones', ({ preguntas }) => (opcionesCaptura.value = preguntas ?? []))
+  // "Expand answer": each part goes on screen 2, after the answer (it streams in like the answer)
+  socket.on('respuesta:extra', ({ id, i, texto }) => {
+    if (id !== respuestaId.value) return
+    const l = [...extra.value]
+    l[i] = texto
+    extra.value = l
+  })
+  socket.on('respuesta:extra-estado', ({ pensando: si }) => (ampliando.value = si))
   socket.on('captura:estado', ({ capturando: c }) => (capturando.value = c))
   socket.on('estado', (e) => {
     if (e.captura !== undefined) captura.value = e.captura
+    opcionesCaptura.value = e.opcionesCaptura ?? []
     if (e.sala) salaNombre.value = e.sala.nombre
     entrevista.value = e.entrevista ?? null
     frases.value = e.frases
@@ -90,6 +100,8 @@ function conectar() {
       pregunta.value = ''
       respuesta.value = null
       proyecto.value = null
+      respuestaId.value = null
+      extra.value = []
     }
     pensando.value = false
   })
@@ -112,6 +124,8 @@ function conectar() {
     respuesta.value = r
     proyecto.value = null
     ms.value = null
+    if (respuestaId.value !== id) extra.value = []
+    respuestaId.value = id
   })
   socket.on('respuesta:fin', (a) => {
     mostrar(a)
@@ -133,6 +147,8 @@ function mostrar(a) {
   respuesta.value = a.respuesta
   proyecto.value = a.proyecto
   ms.value = a.ms
+  if (respuestaId.value !== a.id) extra.value = a.extra ?? []
+  respuestaId.value = a.id
 }
 
 function cambiarPantalla(p) {
@@ -158,6 +174,22 @@ function capturar() {
   })
 }
 const otra = () => socket?.emit('respuesta:otra')
+// A screenshot with several questions: pick which one to answer (-1: all)
+const opcionesCaptura = ref([])
+const elegirCaptura = (i) => {
+  error.value = ''
+  socket?.emit('captura:elegir', { i })
+}
+// "Expand answer": the answer goes on, on screen 2; it can be pressed again and again
+const respuestaId = ref(null)
+const extra = ref([])
+const ampliando = ref(false)
+const ampliar = () => {
+  error.value = ''
+  ampliando.value = true
+  socket?.emit('respuesta:expandir')
+}
+const oracionesDe = (t) => (t ?? '').split(/(?<=[.!?])\s+/).filter(Boolean)
 const limpiar = () => socket?.emit('pregunta:limpiar')
 
 // Keep the screen on (only in a secure context: https or localhost)
@@ -253,12 +285,17 @@ async function ajustarLetra() {
   if (!caja) return
   let a = 1
   caja.style.setProperty('--ajuste', a)
+  // Expanded: screen 2 keeps the normal size and scrolls to the newest part
+  if (caja === caja2.value && extra.value.length) {
+    caja.scrollTop = caja.scrollHeight
+    return
+  }
   while (caja.scrollHeight > caja.clientHeight + 1 && a > 0.55) {
     a = +(a - 0.05).toFixed(2)
     caja.style.setProperty('--ajuste', a)
   }
 }
-watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo], ajustarLetra, { flush: 'post' })
+watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo, extra], ajustarLetra, { flush: 'post' })
 onMounted(() => window.addEventListener('resize', ajustarLetra))
 onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
 </script>
@@ -320,8 +357,13 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
               <span class="ent__oracion" :class="{ 'ent__oracion--gris': p.i % 2 }">{{ p.t }}</span>
             </template>
           </p>
-          <p v-else-if="respuesta?.texto" class="ent__vacio ent__vacio--chico">(continúa en 1)</p>
-          <p v-else class="ent__vacio ent__vacio--chico">Aquí sigue la respuesta de la pantalla 1.</p>
+          <p v-else-if="respuesta?.texto && !extra.length" class="ent__vacio ent__vacio--chico">(continúa en 1)</p>
+          <p v-else-if="!respuesta" class="ent__vacio ent__vacio--chico">Aquí sigue la respuesta de la pantalla 1.</p>
+          <p v-for="(t, k) in extra" :key="`x${k}`" class="ent__decir ent__extra">
+            <span class="ent__extra-marca">+{{ k + 1 }}</span>
+            <span v-for="(o, j) in oracionesDe(t)" :key="j" class="ent__oracion" :class="{ 'ent__oracion--gris': j % 2 }">{{ o }} </span>
+          </p>
+          <p v-if="ampliando" class="ent__nota">Ampliando…</p>
           <template v-if="respuesta?.codigo">
             <p class="ent__etiqueta ent__etiqueta--codigo">Code</p>
             <pre class="ent__codigo">{{ respuesta.codigo }}</pre>
@@ -345,8 +387,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
             {{ capturando ? 'Capturando…' : '📷 Capturar y resolver' }}
           </button>
           <button class="ent__accion" @click="forzar">Responder ahora</button>
+          <button class="ent__accion" :disabled="!respuesta || pensando || ampliando" @click="ampliar">
+            {{ ampliando ? 'Ampliando…' : '➕ Ampliar respuesta (pantalla 2)' }}
+          </button>
           <button class="ent__accion ent__secundario" :disabled="!respuesta" @click="otra">Otra respuesta</button>
           <button class="ent__accion ent__secundario" @click="limpiar">Limpiar</button>
+        </div>
+        <div v-if="opcionesCaptura.length" class="ent__opciones">
+          <p class="ent__etiqueta">La captura tiene {{ opcionesCaptura.length }} preguntas: ¿cuál respondo?</p>
+          <button v-for="(q, i) in opcionesCaptura" :key="i" class="ent__opcion" :disabled="pensando" @click="elegirCaptura(i)">
+            <strong>{{ i + 1 }}.</strong> {{ q }}
+          </button>
+          <button class="ent__opcion ent__secundario" :disabled="pensando" @click="elegirCaptura(-1)">Todas, en orden</button>
         </div>
         <p v-if="oidos === 0" class="ent__nota">escuchar.py no está conectado: la captura no está disponible.</p>
         <p v-else-if="pensando" class="ent__nota">Pensando…</p>
@@ -588,6 +640,35 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
   font-size: 0.85em;
   line-height: 1.4;
   white-space: pre;
+}
+.ent__extra {
+  margin-top: 0.6em;
+  padding-top: 0.5em;
+  border-top: 1px dashed #3a3426;
+}
+.ent__extra-marca {
+  margin-right: 6px;
+  font-size: 0.6em;
+  color: var(--accent);
+  vertical-align: middle;
+}
+.ent__opciones {
+  display: grid;
+  gap: 8px;
+}
+.ent__opcion {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #3a3426;
+  background: #1d1a14;
+  color: inherit;
+  font: inherit;
+  font-size: 0.95em;
+  text-align: left;
+  cursor: pointer;
+}
+.ent__opcion:disabled {
+  opacity: 0.5;
 }
 .ent__acciones {
   display: grid;
