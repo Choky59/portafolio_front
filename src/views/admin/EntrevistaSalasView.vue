@@ -75,8 +75,68 @@ async function crearNueva() {
     error.value = 'No se pudo crear la entrevista.'
     return
   }
+  const sala = nueva.sala
   nueva.sala = ''
+  abrirPreparar(sala, r.entrevista)
 }
+
+// Step 2 of an interview: which GitHub projects it uses (the role brief picks them; you can
+// change them or use none) and experience pasted for it (e.g. PCB design for a hardware role)
+const catalogo = ref([])
+const prep = reactive({ sala: '', modo: 'github', elegidos: [], tocado: false, experiencia: '', guardando: false })
+async function abrirPreparar(salaId, e) {
+  Object.assign(prep, {
+    sala: salaId,
+    modo: e?.proyectosAMano && !e.proyectos.length ? 'ninguno' : 'github',
+    elegidos: [...(e?.proyectos ?? [])],
+    tocado: !!e?.proyectosAMano,
+    experiencia: e?.experiencia ?? '',
+    guardando: false,
+  })
+  if (!catalogo.value.length) {
+    const r = await pedir('entrevista:catalogo', {})
+    if (r?.ok) catalogo.value = r.proyectos
+  }
+}
+const salaPrep = computed(() => salas.value.find((x) => x.id === prep.sala))
+// Until you touch the list, it follows the brief's pick (it arrives a few seconds after "Empezar")
+const elegidos = computed(() => (prep.tocado ? prep.elegidos : (salaPrep.value?.entrevista?.proyectos ?? [])))
+const eligiendo = computed(() => {
+  const e = salaPrep.value?.entrevista
+  return !!e && !prep.tocado && e.conDescripcion && !e.conEnfoque
+})
+// Chosen first, in order; then the rest
+const ordenCatalogo = computed(() => {
+  const ids = elegidos.value
+  const porId = new Map(catalogo.value.map((p) => [p.id, p]))
+  return [...ids.map((id) => porId.get(id)).filter(Boolean), ...catalogo.value.filter((p) => !ids.includes(p.id))]
+})
+function alternar(id) {
+  const ids = [...elegidos.value]
+  const i = ids.indexOf(id)
+  if (i >= 0) ids.splice(i, 1)
+  else ids.push(id)
+  Object.assign(prep, { elegidos: ids, tocado: true })
+}
+const titulo = (id) => catalogo.value.find((p) => p.id === id)?.titulo.split(':')[0] ?? id
+async function guardarPreparar() {
+  prep.guardando = true
+  // null: keep the brief's pick
+  const proyectos = prep.modo === 'ninguno' ? [] : prep.tocado && prep.elegidos.length ? prep.elegidos : null
+  const r = await pedir('entrevista:preparar', { sala: prep.sala, proyectos, experiencia: prep.experiencia })
+  prep.guardando = false
+  if (!r?.ok) {
+    error.value = 'No se pudieron guardar los proyectos de la entrevista.'
+    return
+  }
+  prep.sala = ''
+}
+function resumenProyectos(e) {
+  if (e.proyectosAMano && !e.proyectos.length) return 'sin proyectos de GitHub'
+  if (!e.proyectos.length) return ''
+  return `proyectos: ${e.proyectos.map(titulo).join(', ')}`
+}
+
 async function terminar(s) {
   if (!confirm(`¿Terminar “${s.entrevista.titulo}”? La siguiente pregunta empieza una nueva.`)) return
   const r = await pedir('entrevista:terminar', { sala: s.id })
@@ -142,6 +202,56 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
                 <button type="button" class="btn btn--ghost btn--sm" @click="nueva.sala = ''">Cancelar</button>
               </div>
             </form>
+            <form v-else-if="prep.sala === s.id" class="sala__nueva" @submit.prevent="guardarPreparar">
+              <p class="sala__paso"><strong>Paso 2 · ¿Qué uso en esta entrevista?</strong></p>
+              <div class="sala__modos">
+                <label><input v-model="prep.modo" type="radio" value="github" /> Proyectos de GitHub</label>
+                <label><input v-model="prep.modo" type="radio" value="ninguno" /> Sin proyectos de GitHub</label>
+              </div>
+              <template v-if="prep.modo === 'github'">
+                <p v-if="eligiendo" class="muted sala__nota">Eligiendo proyectos según la descripción…</p>
+                <p v-else-if="!prep.tocado && elegidos.length" class="muted sala__nota">
+                  Elegidos según la descripción del puesto. Marca o desmarca para cambiarlos.
+                </p>
+                <p v-else-if="!elegidos.length" class="muted sala__nota">
+                  Marca los proyectos que quieres que mencione, en orden de importancia.
+                </p>
+                <ul class="sala__proyectos">
+                  <li v-for="p in ordenCatalogo" :key="p.id">
+                    <label>
+                      <input type="checkbox" :checked="elegidos.includes(p.id)" @change="alternar(p.id)" />
+                      <span>
+                        <strong>{{ p.titulo.split(':')[0] }}</strong>
+                        <span v-if="elegidos.includes(p.id)" class="sala__orden">#{{ elegidos.indexOf(p.id) + 1 }}</span>
+                        <span class="muted"> · {{ p.anios }}</span>
+                        <a
+                          v-for="r in p.repos"
+                          :key="r"
+                          :href="`https://github.com/${r}`"
+                          target="_blank"
+                          rel="noopener"
+                          class="sala__repo"
+                          @click.stop
+                        >{{ r }}</a>
+                        <small class="muted sala__resumen">{{ p.resumen }}</small>
+                      </span>
+                    </label>
+                  </li>
+                </ul>
+              </template>
+              <textarea
+                v-model="prep.experiencia"
+                class="input sala__descripcion"
+                maxlength="8000"
+                placeholder="Experiencia adicional para esta entrevista (opcional). Ej.: diseñé PCBs de 4 capas en KiCad para drivers de motor… Solo hechos reales: el copiloto la usa primero."
+              />
+              <div class="sala__botones">
+                <button type="submit" class="btn btn--sm" :disabled="prep.guardando">
+                  {{ prep.guardando ? 'Guardando…' : 'Listo' }}
+                </button>
+                <button type="button" class="btn btn--ghost btn--sm" @click="prep.sala = ''">Cerrar</button>
+              </div>
+            </form>
             <template v-else>
               <p class="sala__actual">
                 <template v-if="s.entrevista">
@@ -150,11 +260,21 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
                   <span v-if="s.entrevista.conDescripcion" class="muted">
                     · {{ s.entrevista.conEnfoque ? 'adaptada al puesto' : 'leyendo el puesto…' }}
                   </span>
+                  <span v-if="resumenProyectos(s.entrevista)" class="muted"> · {{ resumenProyectos(s.entrevista) }}</span>
+                  <span v-if="s.entrevista.experiencia" class="muted"> · con experiencia pegada</span>
                 </template>
                 <span v-else class="muted">Sin entrevista: la primera pregunta crea una.</span>
               </p>
               <div class="sala__botones">
                 <button type="button" class="btn btn--ghost btn--sm" @click="abrirNueva(s)">Nueva entrevista</button>
+                <button
+                  v-if="s.entrevista"
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  @click="abrirPreparar(s.id, s.entrevista)"
+                >
+                  Proyectos y experiencia
+                </button>
                 <button v-if="s.entrevista" type="button" class="btn btn--ghost btn--sm" @click="terminar(s)">
                   Terminar
                 </button>
@@ -303,6 +423,61 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
   resize: vertical;
   font: inherit;
   font-size: 0.85rem;
+}
+
+.sala__paso {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.sala__modos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.85rem;
+}
+
+.sala__nota {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.sala__proyectos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.sala__proyectos label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.sala__proyectos input {
+  margin-top: 3px;
+}
+
+.sala__orden {
+  margin-left: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sala__repo {
+  margin-left: 6px;
+  font-size: 0.75rem;
+}
+
+.sala__resumen {
+  display: block;
+  line-height: 1.3;
 }
 
 .sala__botones {
