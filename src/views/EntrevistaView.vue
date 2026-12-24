@@ -168,6 +168,17 @@ function mostrar(a) {
 function cambiarPantalla(p) {
   router.replace({ query: { ...route.query, p } })
 }
+// Keyboard or presenter clicker: → (or Page Down) goes to the next screen, ← (or Page Up) to the previous one
+function teclaPantalla(ev) {
+  if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.target?.closest?.('input, textarea, select, [contenteditable]')) return
+  const paso = ev.key === 'ArrowRight' || ev.key === 'PageDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'PageUp' ? -1 : 0
+  if (!paso) return
+  ev.preventDefault()
+  const siguiente = Math.min(3, Math.max(1, Number(pantalla.value) + paso))
+  if (String(siguiente) !== pantalla.value) cambiarPantalla(String(siguiente))
+}
+onMounted(() => window.addEventListener('keydown', teclaPantalla))
+onBeforeUnmount(() => window.removeEventListener('keydown', teclaPantalla))
 
 const forzar = () => {
   error.value = ''
