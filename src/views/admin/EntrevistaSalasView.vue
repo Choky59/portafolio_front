@@ -83,7 +83,17 @@ async function crearNueva() {
 // Step 2 of an interview: which GitHub projects it uses (the role brief picks them; you can
 // change them or use none) and experience pasted for it (e.g. PCB design for a hardware role)
 const catalogo = ref([])
-const prep = reactive({ sala: '', modo: 'github', elegidos: [], tocado: false, experiencia: '', guardando: false })
+const prep = reactive({
+  sala: '',
+  modo: 'github',
+  elegidos: [],
+  tocado: false,
+  experiencia: '',
+  intro: '',
+  introTocada: false,
+  rehaciendo: false,
+  guardando: false,
+})
 async function abrirPreparar(salaId, e) {
   Object.assign(prep, {
     sala: salaId,
@@ -91,6 +101,9 @@ async function abrirPreparar(salaId, e) {
     elegidos: [...(e?.proyectos ?? [])],
     tocado: !!e?.proyectosAMano,
     experiencia: e?.experiencia ?? '',
+    intro: e?.presentacion ?? '',
+    introTocada: false,
+    rehaciendo: false,
     guardando: false,
   })
   if (!catalogo.value.length) {
@@ -118,12 +131,34 @@ function alternar(id) {
   else ids.push(id)
   Object.assign(prep, { elegidos: ids, tocado: true })
 }
+// The interview's own intro: until you edit it, it follows the one the server writes from the posting
+const intro = computed({
+  get: () => (prep.introTocada ? prep.intro : (salaPrep.value?.entrevista?.presentacion ?? '')),
+  set: (v) => Object.assign(prep, { intro: v, introTocada: true }),
+})
+const escribiendoIntro = computed(() => {
+  const e = salaPrep.value?.entrevista
+  return !prep.introTocada && !!e?.conDescripcion && !e.presentacionLista
+})
+const palabrasIntro = computed(() => intro.value.trim().split(/\s+/).filter(Boolean).length)
+async function rehacerIntro() {
+  prep.rehaciendo = true
+  const r = await pedir('entrevista:presentacion', { sala: prep.sala })
+  Object.assign(prep, { rehaciendo: false, introTocada: false, intro: '' })
+  if (!r?.ok) error.value = 'No se pudo rehacer la presentación.'
+}
 const titulo = (id) => catalogo.value.find((p) => p.id === id)?.titulo.split(':')[0] ?? id
 async function guardarPreparar() {
   prep.guardando = true
   // null: keep the brief's pick
   const proyectos = prep.modo === 'ninguno' ? [] : prep.tocado && prep.elegidos.length ? prep.elegidos : null
-  const r = await pedir('entrevista:preparar', { sala: prep.sala, proyectos, experiencia: prep.experiencia })
+  // The intro goes only if you edited it (empty = back to the written one)
+  const r = await pedir('entrevista:preparar', {
+    sala: prep.sala,
+    proyectos,
+    experiencia: prep.experiencia,
+    ...(prep.introTocada ? { presentacion: prep.intro.trim() || null } : {}),
+  })
   prep.guardando = false
   if (!r?.ok) {
     error.value = 'No se pudieron guardar los proyectos de la entrevista.'
@@ -204,6 +239,32 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
             </form>
             <form v-else-if="prep.sala === s.id" class="sala__nueva" @submit.prevent="guardarPreparar">
               <p class="sala__paso"><strong>Paso 2 · ¿Qué uso en esta entrevista?</strong></p>
+              <div class="sala__intro">
+                <p class="sala__intro-titulo">
+                  <strong>Tu presentación para esta entrevista</strong>
+                  <span v-if="intro" class="muted"> · {{ palabrasIntro }} palabras{{ prep.introTocada || salaPrep?.entrevista?.presentacionAMano ? ' · editada a mano' : '' }}</span>
+                </p>
+                <p v-if="escribiendoIntro || prep.rehaciendo" class="muted sala__nota">Escribiendo tu presentación según el puesto…</p>
+                <p v-else-if="!intro" class="muted sala__nota">
+                  Sin descripción del puesto: usa tu presentación de siempre.
+                </p>
+                <textarea
+                  v-if="intro || prep.introTocada"
+                  v-model="intro"
+                  class="input sala__descripcion"
+                  maxlength="3000"
+                  rows="6"
+                />
+                <button
+                  v-if="salaPrep?.entrevista?.conDescripcion"
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  :disabled="prep.rehaciendo || escribiendoIntro"
+                  @click="rehacerIntro"
+                >
+                  Rehacer
+                </button>
+              </div>
               <div class="sala__modos">
                 <label><input v-model="prep.modo" type="radio" value="github" /> Proyectos de GitHub</label>
                 <label><input v-model="prep.modo" type="radio" value="ninguno" /> Sin proyectos de GitHub</label>
@@ -262,6 +323,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
                   </span>
                   <span v-if="resumenProyectos(s.entrevista)" class="muted"> · {{ resumenProyectos(s.entrevista) }}</span>
                   <span v-if="s.entrevista.experiencia" class="muted"> · con experiencia pegada</span>
+                  <span v-if="s.entrevista.presentacionLista" class="muted"> · presentación adaptada</span>
                 </template>
                 <span v-else class="muted">Sin entrevista: la primera pregunta crea una.</span>
               </p>
@@ -273,7 +335,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
                   class="btn btn--ghost btn--sm"
                   @click="abrirPreparar(s.id, s.entrevista)"
                 >
-                  Proyectos y experiencia
+                  Presentación, proyectos y experiencia
                 </button>
                 <button v-if="s.entrevista" type="button" class="btn btn--ghost btn--sm" @click="terminar(s)">
                   Terminar
@@ -428,6 +490,24 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit
 .sala__paso {
   margin: 0;
   font-size: 0.9rem;
+}
+
+.sala__intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sala__intro textarea {
+  width: 100%;
+}
+
+.sala__intro-titulo {
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 .sala__modos {
