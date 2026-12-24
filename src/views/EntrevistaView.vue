@@ -113,6 +113,8 @@ function conectar() {
     parcial.value = ''
   })
   // Screen 3 of any phone in the room turns the sample text on or off on all of them
+  // The PC running escuchar.py: its → / ← keys move this phone one screen forward or back
+  socket.on('pantalla:paso', ({ paso }) => moverPantalla(paso))
   socket.on('pantalla:calibrar', ({ activo }) => {
     calibrando.value = !!activo
     if (activo) {
@@ -174,7 +176,10 @@ function teclaPantalla(ev) {
   const paso = ev.key === 'ArrowRight' || ev.key === 'PageDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'PageUp' ? -1 : 0
   if (!paso) return
   ev.preventDefault()
-  const siguiente = Math.min(3, Math.max(1, Number(pantalla.value) + paso))
+  moverPantalla(paso)
+}
+function moverPantalla(paso) {
+  const siguiente = Math.min(3, Math.max(1, Number(pantalla.value) + (paso > 0 ? 1 : -1)))
   if (String(siguiente) !== pantalla.value) cambiarPantalla(String(siguiente))
 }
 onMounted(() => window.addEventListener('keydown', teclaPantalla))
