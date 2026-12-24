@@ -112,6 +112,19 @@ function conectar() {
     frases.value = f
     parcial.value = ''
   })
+  // Screen 3 of any phone in the room turns the sample text on or off on all of them
+  socket.on('pantalla:calibrar', ({ activo }) => {
+    calibrando.value = !!activo
+    if (activo) {
+      pregunta.value = 'Texto de calibración: ajusta A− / A+ hasta que todos los teléfonos tengan las mismas palabras por renglón'
+      respuesta.value = { texto: TEXTO_CALIBRACION, ejemplo: null, palabrasClave: [] }
+      extra.value = []
+      ms.value = null
+    } else if (respuesta.value?.texto === TEXTO_CALIBRACION) {
+      respuesta.value = null
+      pregunta.value = ''
+    }
+  })
   socket.on('respuesta:inicio', ({ id, pregunta: p }) => {
     pendiente = { id, pregunta: p }
     pensando.value = true
@@ -122,6 +135,7 @@ function conectar() {
     // The new answer replaces the old one as soon as it starts arriving
     pregunta.value = pendiente.pregunta
     respuesta.value = r
+    calibrando.value = false
     proyecto.value = null
     ms.value = null
     if (respuestaId.value !== id) extra.value = []
@@ -191,6 +205,11 @@ const ampliar = () => {
 }
 const oracionesDe = (t) => (t ?? '').split(/(?<=[.!?])\s+/).filter(Boolean)
 const limpiar = () => socket?.emit('pregunta:limpiar')
+// Calibration: the same long sample answer on every phone (screens 1 and 2), shown at the exact A−/A+ size
+const TEXTO_CALIBRACION =
+  "Hi, I'm Jorge. I'm a software engineer from Hermosillo, Mexico, with eight years of experience building mobile and backend systems end to end. My background is in mechatronics, so I'm comfortable connecting apps with real devices and production data. I've built React Native apps with TypeScript backends, and I've shipped mobile releases on the App Store and Google Play. Most recently, I launched a multiplayer racing game on Google Play. I built the mobile app and the backend, with an authoritative server, automated tests, and safe Docker deployments. I also used telemetry to debug mobile network and Android WebView issues in production. This role caught my attention because you want one engineer to own mobile, backend, and AI-assisted workflows without losing quality. I'd love to bring that experience to your team."
+const calibrando = ref(false)
+const calibrar = () => socket?.emit('pantalla:calibrar', { activo: !calibrando.value })
 
 // Keep the screen on (only in a secure context: https or localhost)
 const sinWakeLock = ref(false)
@@ -285,6 +304,8 @@ async function ajustarLetra() {
   if (!caja) return
   let a = 1
   caja.style.setProperty('--ajuste', a)
+  // Calibrating: the real A−/A+ size, never shrunk to fit
+  if (calibrando.value) return
   // Expanded: screen 2 keeps the normal size and scrolls to the newest part
   if (caja === caja2.value && extra.value.length) {
     caja.scrollTop = caja.scrollHeight
@@ -295,7 +316,7 @@ async function ajustarLetra() {
     caja.style.setProperty('--ajuste', a)
   }
 }
-watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo, extra], ajustarLetra, { flush: 'post' })
+watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo, extra, calibrando], ajustarLetra, { flush: 'post' })
 onMounted(() => window.addEventListener('resize', ajustarLetra))
 onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
 </script>
@@ -313,8 +334,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
       <button v-for="p in ['1', '2', '3']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
         {{ p }}
       </button>
-      <button class="ent__tab" aria-label="Letra más chica" @click="letra = Math.max(0.6, +(letra - 0.1).toFixed(1))">A−</button>
-      <button class="ent__tab" aria-label="Letra más grande" @click="letra = Math.min(2, +(letra + 0.1).toFixed(1))">A+</button>
+      <button class="ent__tab" aria-label="Letra más chica" @click="letra = Math.max(0.5, +(letra - 0.02).toFixed(2))">A−</button>
+      <span v-if="calibrando" class="ent__tamano">{{ Math.round(letra * 100) }}%</span>
+      <button class="ent__tab" aria-label="Letra más grande" @click="letra = Math.min(2, +(letra + 0.02).toFixed(2))">A+</button>
       <button
         v-if="conPantallaCompleta"
         class="ent__tab"
@@ -392,6 +414,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
           </button>
           <button class="ent__accion ent__secundario" :disabled="!respuesta" @click="otra">Otra respuesta</button>
           <button class="ent__accion ent__secundario" @click="limpiar">Limpiar</button>
+          <button class="ent__accion ent__secundario" :class="{ 'ent__accion--activa': calibrando }" @click="calibrar">
+            {{ calibrando ? '✓ Quitar texto de calibración' : '🔤 Texto de calibración (todos los teléfonos)' }}
+          </button>
         </div>
         <div v-if="opcionesCaptura.length" class="ent__opciones">
           <p class="ent__etiqueta">La captura tiene {{ opcionesCaptura.length }} preguntas: ¿cuál respondo?</p>
@@ -670,6 +695,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
 .ent__opcion:disabled {
   opacity: 0.5;
 }
+.ent__tamano {
+  align-self: center;
+  font-size: 0.8rem;
+  opacity: 0.8;
+  min-width: 3ch;
+  text-align: center;
+}
+
+.ent__accion--activa {
+  outline: 2px solid currentColor;
+}
+
 .ent__acciones {
   display: grid;
   grid-template-columns: 1fr 1fr;
