@@ -2,6 +2,8 @@
 /**
  * Copiloto de entrevistas: one of the phones above the monitor, inside one sala (the PC where
  * interviewer/escuchar.py runs, see /admin/entrevista).
+ *   ?p=0  (default) Claude's answer, written with the user's Claude subscription on the PC: the whole
+ *         answer, no length limit; ↓ / ↑ (on the phone, or on the PC through escuchar.py) turn the page
  *   ?p=1  what to say, big
  *   ?p=2  the code of a coding exercise, the example to say right after screen 1 (a real one
  *         from a project, or an illustrative scenario when none fits) and what is being heard
@@ -25,8 +27,8 @@ const LETRA_KEY = 'entrevista:letra'
 const route = useRoute()
 const router = useRouter()
 const { token, cerrar } = useSession()
-// 1 = what to say, 2 = code and example, 3 = actions
-const pantalla = computed(() => (['2', '3'].includes(String(route.query.p)) ? String(route.query.p) : '1'))
+// 0 = Claude's answer, 1 = what to say, 2 = code and example, 3 = actions
+const pantalla = computed(() => (['1', '2', '3'].includes(String(route.query.p)) ? String(route.query.p) : '0'))
 const salaId = computed(() => String(route.params.sala || ''))
 const salaNombre = ref('')
 // The sala's current interview (a PC can have many; each answer is saved in this one)
@@ -44,6 +46,9 @@ const proyecto = ref(null)
 const ms = ref(null)
 const pensando = ref(false)
 const error = ref('')
+// Screen 0: Claude's answer { id, pregunta, texto, listo, ms }, and who answers ("claude" | "openai")
+const claude = ref(null)
+const motor = ref('')
 let pendiente = null
 
 const letra = ref(Number(localStorage.getItem(LETRA_KEY)) || 1)
@@ -95,6 +100,8 @@ function conectar() {
     frases.value = e.frases
     oidos.value = e.oidos
     modelo.value = e.modelo
+    motor.value = e.motor ?? ''
+    if (e.claude !== undefined) claude.value = e.claude
     mostrar(e.actual)
     if (!e.actual) {
       pregunta.value = ''
@@ -115,6 +122,17 @@ function conectar() {
   // Screen 3 of any phone in the room turns the sample text on or off on all of them
   // The PC running escuchar.py: its → / ← keys move this phone one screen forward or back
   socket.on('pantalla:paso', ({ paso }) => moverPantalla(paso))
+  // Its ↓ / ↑ keys: screen 0 turns one page down or up
+  socket.on('pantalla:pagina', ({ paso }) => moverPagina(paso))
+  socket.on('claude:parcial', (c) => {
+    claude.value = c
+    calibrando.value = false
+  })
+  socket.on('claude:fin', (c) => {
+    claude.value = c
+    pensando.value = false
+    frases.value = []
+  })
   socket.on('pantalla:calibrar', ({ activo }) => {
     calibrando.value = !!activo
     if (activo) {
@@ -173,13 +191,19 @@ function cambiarPantalla(p) {
 // Keyboard or presenter clicker: → (or Page Down) goes to the next screen, ← (or Page Up) to the previous one
 function teclaPantalla(ev) {
   if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.target?.closest?.('input, textarea, select, [contenteditable]')) return
+  const pagina = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0
+  if (pagina) {
+    ev.preventDefault()
+    moverPagina(pagina)
+    return
+  }
   const paso = ev.key === 'ArrowRight' || ev.key === 'PageDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'PageUp' ? -1 : 0
   if (!paso) return
   ev.preventDefault()
   moverPantalla(paso)
 }
 function moverPantalla(paso) {
-  const siguiente = Math.min(3, Math.max(1, Number(pantalla.value) + (paso > 0 ? 1 : -1)))
+  const siguiente = Math.min(3, Math.max(0, Number(pantalla.value) + (paso > 0 ? 1 : -1)))
   if (String(siguiente) !== pantalla.value) cambiarPantalla(String(siguiente))
 }
 onMounted(() => window.addEventListener('keydown', teclaPantalla))
@@ -335,6 +359,58 @@ async function ajustarLetra() {
 watch([parte1, parte2, letra, pantalla, () => respuesta.value?.codigo, extra, calibrando], ajustarLetra, { flush: 'post' })
 onMounted(() => window.addEventListener('resize', ajustarLetra))
 onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
+
+/*
+ * Screen 0, Claude's whole answer, in pages: the sheet is exactly N lines tall (no line cut in half) and each
+ * page moves N − 1 lines, so the last line of a page is the first of the next one (you never lose your place).
+ */
+const textoCero = computed(() => (calibrando.value ? TEXTO_CALIBRACION : (claude.value?.texto ?? '')))
+// Text and ``` code, in order; the text as sentences (white and grey, like screen 1), keeping its line breaks
+const trozosCero = computed(() => {
+  const out = []
+  let k = 0
+  textoCero.value.split(/```[^\n]*\n?/).forEach((t, i) => {
+    if (!t) return
+    if (i % 2) out.push({ k: k++, codigo: true, t: t.replace(/\n$/, '') + '\n' })
+    // Inline `code` is read out loud as words: without its backticks
+    else for (const o of t.replace(/`([^`\n]+)`/g, '$1').split(/(?<=[.!?])(?=\s)/)) out.push({ k: k++, codigo: false, t: o })
+  })
+  return out
+})
+const hoja = ref(null)
+const pagina = ref(0)
+const paginas = ref(1)
+let lineas = 1
+let alto = 0
+async function medirHoja() {
+  await nextTick()
+  const h = hoja.value
+  if (!h) return
+  const caja = h.parentElement
+  h.style.height = ''
+  const texto = h.firstElementChild
+  alto = parseFloat(getComputedStyle(texto ?? h).lineHeight) || 24
+  lineas = Math.max(2, Math.floor(caja.clientHeight / alto))
+  h.style.height = `${lineas * alto}px`
+  const paso = (lineas - 1) * alto
+  paginas.value = Math.max(1, Math.ceil((h.scrollHeight - lineas * alto) / paso) + 1)
+  if (pagina.value > paginas.value - 1) pagina.value = paginas.value - 1
+  h.scrollTop = pagina.value * paso
+}
+function moverPagina(paso) {
+  if (pantalla.value !== '0') return
+  pagina.value = Math.min(paginas.value - 1, Math.max(0, pagina.value + paso))
+  void medirHoja()
+}
+// A new answer starts on page 1; while it is written, the page stays where you are
+watch(() => claude.value?.id, () => (pagina.value = 0))
+watch([textoCero, letra, pantalla, calibrando], medirHoja, { flush: 'post' })
+onMounted(() => {
+  window.addEventListener('resize', medirHoja)
+  // The web font changes the line height: measure again once it has loaded
+  document.fonts?.ready.then(medirHoja)
+})
+onBeforeUnmount(() => window.removeEventListener('resize', medirHoja))
 </script>
 
 <template>
@@ -347,7 +423,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
       <span class="ent__oido" :class="{ 'ent__oido--ok': oidos > 0 }">{{ oidos > 0 ? 'oído ✓' : 'sin oído' }}</span>
       <span v-if="pensando" class="ent__pensando">pensando…</span>
       <span class="ent__espacio" />
-      <button v-for="p in ['1', '2', '3']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
+      <button v-for="p in ['0', '1', '2', '3']" :key="p" class="ent__tab" :class="{ 'ent__tab--activa': pantalla === p }" @click="cambiarPantalla(p)">
         {{ p }}
       </button>
       <button class="ent__tab" aria-label="Letra más chica" @click="letra = Math.max(0.5, +(letra - 0.02).toFixed(2))">A−</button>
@@ -366,8 +442,31 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
 
       <p v-if="error" class="ent__error">{{ error }}</p>
 
+      <!-- 0: Claude's whole answer, page by page (↓ / ↑) -->
+      <section v-if="pantalla === '0'" class="ent__cuerpo ent__cuerpo--cero">
+        <p v-if="claude?.pregunta && !calibrando" class="ent__pregunta ent__pregunta--arriba">
+          “{{ claude.pregunta }}”<span v-if="claude.ms" class="ent__ms"> · {{ (claude.ms / 1000).toFixed(1) }} s</span>
+        </p>
+        <div class="ent__marco">
+          <div v-if="textoCero" ref="hoja" class="ent__hoja">
+            <p class="ent__decir ent__claude">
+              <span
+                v-for="t in trozosCero"
+                :key="t.k"
+                :class="t.codigo ? 'ent__claude-codigo' : t.k % 2 ? 'ent__oracion--gris' : 'ent__claude-oracion'"
+                >{{ t.t }}</span
+              ><span v-if="claude && !claude.listo && !calibrando" class="ent__cursor">▍</span>
+            </p>
+          </div>
+          <p v-else class="ent__vacio">{{ motor === 'openai' ? 'Las respuestas van en la pantalla 1.' : 'Esperando una pregunta…' }}</p>
+        </div>
+        <p v-if="textoCero && paginas > 1" class="ent__paginas">
+          {{ pagina + 1 }} / {{ paginas }} <span v-if="pagina < paginas - 1">↓</span>
+        </p>
+      </section>
+
       <!-- 1: what to say -->
-      <section v-if="pantalla === '1'" ref="caja1" class="ent__cuerpo">
+      <section v-else-if="pantalla === '1'" ref="caja1" class="ent__cuerpo">
         <template v-if="respuesta">
           <!-- What to say, as spoken sentences (older answers came as a title + points) -->
           <p v-if="respuesta.texto" class="ent__decir">
@@ -425,10 +524,10 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
             {{ capturando ? 'Capturando…' : '📷 Capturar y resolver' }}
           </button>
           <button class="ent__accion" @click="forzar">Responder ahora</button>
-          <button class="ent__accion" :disabled="!respuesta || pensando || ampliando" @click="ampliar">
+          <button v-if="motor !== 'claude'" class="ent__accion" :disabled="!respuesta || pensando || ampliando" @click="ampliar">
             {{ ampliando ? 'Ampliando…' : '➕ Ampliar respuesta (pantalla 2)' }}
           </button>
-          <button class="ent__accion ent__secundario" :disabled="!respuesta" @click="otra">Otra respuesta</button>
+          <button class="ent__accion ent__secundario" :disabled="!(motor === 'claude' ? claude : respuesta)" @click="otra">Otra respuesta</button>
           <button class="ent__accion ent__secundario" @click="limpiar">Limpiar</button>
           <button class="ent__accion ent__secundario" :class="{ 'ent__accion--activa': calibrando }" @click="calibrar">
             {{ calibrando ? '✓ Quitar texto de calibración' : '🔤 Texto de calibración (todos los teléfonos)' }}
@@ -639,6 +738,45 @@ onBeforeUnmount(() => window.removeEventListener('resize', ajustarLetra))
 .ent__chip--clave {
   color: var(--accent);
   font-size: 1.05em;
+}
+/* Screen 0: the question on top, the answer in a sheet exactly N lines tall, the page number at the bottom */
+.ent__cuerpo--cero {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 8px;
+}
+.ent__pregunta--arriba {
+  margin: 0 0 0.5em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ent__marco {
+  flex: 1;
+  min-height: 0;
+}
+.ent__hoja {
+  overflow: hidden;
+}
+.ent__claude {
+  white-space: pre-wrap;
+}
+.ent__claude-oracion {
+  color: #ffffff;
+}
+.ent__claude-codigo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #9fd4ff;
+}
+.ent__cursor {
+  color: var(--accent);
+}
+.ent__paginas {
+  margin: 4px 0 0;
+  text-align: right;
+  font-size: 0.8em;
+  color: var(--accent);
 }
 .ent__cuerpo--dos {
   display: flex;
