@@ -388,12 +388,17 @@ async function medirHoja() {
   if (!h) return
   const caja = h.parentElement
   h.style.height = ''
+  h.style.paddingBottom = ''
   const texto = h.firstElementChild
   alto = parseFloat(getComputedStyle(texto ?? h).lineHeight) || 24
   lineas = Math.max(2, Math.floor(caja.clientHeight / alto))
-  h.style.height = `${lineas * alto}px`
-  const paso = (lineas - 1) * alto
-  paginas.value = Math.max(1, Math.ceil((h.scrollHeight - lineas * alto) / paso) + 1)
+  // Each page starts on the line after the last one you read: no line shows twice
+  const paso = lineas * alto
+  h.style.height = `${paso}px`
+  const contenido = h.scrollHeight
+  paginas.value = Math.max(1, Math.ceil((contenido - 1) / paso))
+  // Blank space after the text, so the last page also starts where the previous one ended
+  h.style.paddingBottom = `${paso}px`
   if (pagina.value > paginas.value - 1) pagina.value = paginas.value - 1
   h.scrollTop = pagina.value * paso
 }
