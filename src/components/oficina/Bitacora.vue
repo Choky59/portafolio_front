@@ -5,10 +5,11 @@ import { nombreRol } from '../../data/oficina'
 
 const props = defineProps({
   registro: { type: Array, required: true },
+  agentes: { type: Array, default: () => [] },
   maximo: { type: Number, default: 8 },
 })
 const lineas = computed(() => props.registro.slice(-props.maximo).reverse())
-const quien = (rol) => (rol === 'admin' ? 'Jorge' : nombreRol(rol))
+const quien = (rol) => (rol === 'admin' ? 'Jorge' : nombreRol(props.agentes, rol))
 const hora = (iso) => new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 </script>
 

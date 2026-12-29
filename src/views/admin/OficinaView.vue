@@ -1,19 +1,21 @@
 <script setup>
 /**
  * Proyecto #4, the admin side of the office: create a project (it gets its own repository), approve
- * the plan and the delivery, pause it, and see what each agent does in detail.
+ * the proposal and the delivery, pause it, and see what each agent does in detail.
  */
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import EstadoCarga from '../../components/EstadoCarga.vue'
 import Bitacora from '../../components/oficina/Bitacora.vue'
 import DetalleTarea from '../../components/oficina/DetalleTarea.vue'
-import EditorPlan from '../../components/oficina/EditorPlan.vue'
+import PreguntasProyecto from '../../components/oficina/PreguntasProyecto.vue'
+import PasosProyecto from '../../components/oficina/PasosProyecto.vue'
+import PropuestaProyecto from '../../components/oficina/PropuestaProyecto.vue'
 import EscenaOficina from '../../components/oficina/EscenaOficina.vue'
 import Tablero from '../../components/oficina/Tablero.vue'
 import { useOficina } from '../../composables/useOficina'
 import { useSession } from '../../composables/useSession'
-import { FASES, nombreRol, PAUSAS, queHace } from '../../data/oficina'
+import { FASES, PAUSAS, queHace } from '../../data/oficina'
 
 const router = useRouter()
 const { token, cerrar } = useSession()
@@ -63,6 +65,7 @@ async function quitar() {
   await ordenar({ tipo: 'quitar' })
 }
 
+const viendo = ref(false)
 const abierta = ref(null)
 const tarea = computed(() => proyecto.value?.tareas.find((t) => t.id === abierta.value) ?? null)
 const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
@@ -82,7 +85,10 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
       </div>
       <div class="field">
         <label for="nuevo-objetivo">Qué quieres construir</label>
-        <textarea id="nuevo-objetivo" v-model="nuevo.objetivo" class="input" rows="6" required minlength="20" maxlength="8000" />
+        <textarea id="nuevo-objetivo" v-model="nuevo.objetivo" class="input" rows="6" required minlength="20" maxlength="8000" aria-describedby="nuevo-ayuda" />
+        <p id="nuevo-ayuda" class="muted ayuda">
+          Cuéntalo como se lo explicarías a una persona: qué es, para quién y qué debe lograr. El project manager te preguntará lo que falte y el equipo te mostrará una propuesta antes de construir.
+        </p>
       </div>
       <label class="opcion"><input v-model="nuevo.privado" type="checkbox" /> Repositorio privado en GitHub</label>
       <label class="opcion"><input v-model="nuevo.visible" type="checkbox" /> Mostrarlo en el portafolio (nombre, tarjetas y avance)</label>
@@ -108,7 +114,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
         <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'quitar-freno' })">Intentar ahora</button>
       </div>
 
-      <p v-if="!proyectos.length && !nuevo.abierto" class="muted">Todavía no hay proyectos. Crea el primero y el project manager preparará un plan.</p>
+      <p v-if="!proyectos.length && !nuevo.abierto" class="muted">Todavía no hay proyectos. Crea el primero: el project manager te preguntará lo que falte y el equipo te mostrará una propuesta.</p>
 
       <template v-if="proyecto">
         <div class="barra">
@@ -135,7 +141,18 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
           <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'reintentar' })">Reintentar</button>
         </div>
 
-        <EditorPlan v-if="proyecto.fase === 'por_aprobar'" :key="proyecto.id" :tareas="proyecto.tareas" :resumen="proyecto.resumenPlan" :accion="ordenar" />
+        <PasosProyecto :fase="proyecto.fase" />
+
+        <PreguntasProyecto v-if="proyecto.fase === 'por_responder'" :key="proyecto.id" :preguntas="proyecto.preguntas" :accion="ordenar" />
+
+        <PropuestaProyecto
+          v-if="proyecto.fase === 'por_aprobar'"
+          :key="proyecto.id"
+          :propuesta="proyecto.propuesta"
+          :agentes="proyecto.agentes"
+          :accion="ordenar"
+          por-aprobar
+        />
 
         <section v-if="proyecto.fase === 'por_entregar'" class="card nuevo" aria-labelledby="entrega-titulo">
           <h2 id="entrega-titulo">Revisa la entrega</h2>
@@ -157,16 +174,22 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
 
         <ul v-if="trabajando.length" class="turnos">
           <li v-for="a in trabajando" :key="a.rol">
-            <strong>{{ nombreRol(a.rol) }}</strong> · {{ queHace(a) }} desde las {{ hora(a.desde) }}
+            <strong>{{ a.nombre }}</strong> · {{ queHace(a) }} desde las {{ hora(a.desde) }}
             <code v-if="a.detalle">{{ a.detalle }}</code>
           </li>
         </ul>
 
-        <Tablero v-if="proyecto.tareas.length && proyecto.fase !== 'por_aprobar'" :tareas="proyecto.tareas" :agentes="proyecto.agentes" abrible @abrir="abierta = $event.id" />
+        <Tablero v-if="proyecto.tareas.length" :tareas="proyecto.tareas" :agentes="proyecto.agentes" abrible @abrir="abierta = $event.id" />
+
+        <!-- Approved: at hand, without loading it until it is asked for -->
+        <div v-if="proyecto.propuesta?.version && !['propuesta', 'por_aprobar'].includes(proyecto.fase)">
+          <button type="button" class="btn btn--ghost btn--sm" :aria-expanded="viendo" @click="viendo = !viendo">{{ viendo ? 'Ocultar la propuesta' : 'Ver la propuesta aprobada' }}</button>
+          <PropuestaProyecto v-if="viendo" :key="proyecto.id" class="aprobada" :propuesta="proyecto.propuesta" :agentes="proyecto.agentes" :accion="ordenar" />
+        </div>
 
         <section aria-labelledby="oficina-bitacora">
           <h3 id="oficina-bitacora">Bitácora</h3>
-          <Bitacora :registro="proyecto.registro" :maximo="40" />
+          <Bitacora :registro="proyecto.registro" :agentes="proyecto.agentes" :maximo="40" />
         </section>
 
         <footer class="pie">
@@ -184,7 +207,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
       </template>
     </template>
 
-    <DetalleTarea v-if="tarea" :key="tarea.id" :tarea="tarea" :repo="proyecto.repo" :accion="ordenar" @cerrar="abierta = null" />
+    <DetalleTarea v-if="tarea" :key="tarea.id" :tarea="tarea" :agentes="proyecto.agentes" :repo="proyecto.repo" :accion="ordenar" @cerrar="abierta = null" />
   </section>
 </template>
 
@@ -245,6 +268,11 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
   gap: 8px;
 }
 
+.ayuda {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+}
+
 .texto {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -260,6 +288,10 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
 .error {
   margin: 0;
   color: var(--extremo);
+}
+
+.aprobada {
+  margin-top: 12px;
 }
 
 .turnos {

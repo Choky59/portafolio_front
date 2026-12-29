@@ -1,5 +1,5 @@
 import { GRAFITO } from '../pulso/lapiz.js'
-import { CAFE, ESCRITORIOS, MESA, PIZARRON } from './plano.js'
+import { CAFE, MESA, PIZARRON } from './plano.js'
 import { COLUMNAS } from '../../data/oficina.js'
 
 /**
@@ -9,7 +9,8 @@ import { COLUMNAS } from '../../data/oficina.js'
 const CONTORNO = 0.045
 const BLANCO = '#ffffff'
 
-export function crearMuebles(THREE, paleta) {
+export function crearMuebles(THREE, paleta, personas, { escritorios }) {
+  const color = Object.fromEntries(personas.map((p) => [p.rol, p.color]))
   const grupo = new THREE.Group()
   const negro = new THREE.MeshBasicMaterial({ color: GRAFITO, side: THREE.BackSide })
   const materiales = new Map()
@@ -43,15 +44,15 @@ export function crearMuebles(THREE, paleta) {
   }
 
   // Standing desks: the figures have no sitting pose
-  for (const [rol, { x, z }] of Object.entries(ESCRITORIOS)) {
+  for (const [rol, { x, z }] of Object.entries(escritorios)) {
     const mueble = new THREE.Group()
     mueble.position.set(x, 0, z)
     caja(mueble, [2.2, 0.08, 0.85], [0, 0.62, 0])
     for (const lado of [-1, 1]) caja(mueble, [0.09, 0.56, 0.6], [lado * 0.95, 0.29, 0])
     // A laptop seen from behind, with the color of its owner
     caja(mueble, [0.62, 0.03, 0.4], [0, 0.69, -0.1])
-    caja(mueble, [0.62, 0.4, 0.03], [0, 0.89, 0.14], paleta[rol], 0.25)
-    EXTRAS[rol]?.({ mueble, caja, cilindro, paleta })
+    caja(mueble, [0.62, 0.4, 0.03], [0, 0.89, 0.14], paleta[color[rol]], 0.25)
+    EXTRAS[color[rol]]?.({ mueble, caja, cilindro, paleta })
     grupo.add(mueble)
   }
 
@@ -132,7 +133,7 @@ export function crearMuebles(THREE, paleta) {
           g.save()
           g.translate(x + LADO / 2, y + LADO / 2)
           g.rotate((((t.numero * 37) % 9) - 4) * 0.015)
-          g.fillStyle = paleta[t.rol]
+          g.fillStyle = paleta[color[t.rol]] ?? BLANCO
           g.fillRect(-LADO / 2, -LADO / 2, LADO, LADO)
           g.lineWidth = 4
           g.strokeRect(-LADO / 2, -LADO / 2, LADO, LADO)
@@ -150,18 +151,22 @@ export function crearMuebles(THREE, paleta) {
 
 /** What makes each desk its owner's */
 const EXTRAS = {
-  disenador({ mueble, caja, cilindro, paleta }) {
+  1({ mueble, caja, cilindro, paleta }) {
     const bote = cilindro(mueble, 0.09, 0.2, [0.75, 0.78, 0.1])
-    ;[paleta.disenador, paleta.pm, paleta.backend].forEach((color, i) => caja(bote, [0.03, 0.26, 0.03], [(i - 1) * 0.06, 0.16, 0], color))
+    ;[paleta[1], paleta.pm, paleta[2]].forEach((color, i) => caja(bote, [0.03, 0.26, 0.03], [(i - 1) * 0.06, 0.16, 0], color))
     caja(mueble, [0.4, 0.02, 0.5], [-0.72, 0.68, 0])
   },
-  backend({ mueble, caja, paleta }) {
-    for (const y of [0.76, 0.93, 1.1]) caja(mueble, [0.42, 0.13, 0.4], [-0.78, y, 0], y === 0.93 ? paleta.backend : BLANCO)
+  2({ mueble, caja, paleta }) {
+    for (const y of [0.76, 0.93, 1.1]) caja(mueble, [0.42, 0.13, 0.4], [-0.78, y, 0], y === 0.93 ? paleta[2] : BLANCO)
   },
-  frontend({ mueble, caja, paleta }) {
+  3({ mueble, caja, paleta }) {
     // A phone and a tablet, to try every size
-    caja(mueble, [0.16, 0.3, 0.03], [0.6, 0.82, 0.15], paleta.frontend, 0.2)
+    caja(mueble, [0.16, 0.3, 0.03], [0.6, 0.82, 0.15], paleta[3], 0.2)
     caja(mueble, [0.34, 0.44, 0.03], [0.9, 0.89, 0.12], BLANCO, 0.2)
+  },
+  4({ mueble, caja, paleta }) {
+    // Books, standing
+    ;[paleta[4], BLANCO, paleta.pm, paleta[4]].forEach((c, i) => caja(mueble, [0.1, 0.34 - (i % 2) * 0.06, 0.28], [0.62 + i * 0.14, 0.83, 0], c))
   },
   qa({ mueble, caja, cilindro, paleta }) {
     // Test bench: a tray with what passed and the magnifying glass
@@ -172,7 +177,7 @@ const EXTRAS = {
   arte({ mueble, caja, cilindro, paleta }) {
     // A drawing on its easel, and the paint
     const cuadro = caja(mueble, [0.6, 0.72, 0.04], [0.7, 1.1, 0.05], BLANCO, -0.12)
-    for (const [x, y, color] of [[-0.12, 0.1, paleta.pm], [0.12, 0.02, paleta.backend], [-0.02, -0.18, paleta.frontend]]) caja(cuadro, [0.16, 0.14, 0.02], [x, y, 0.04], color)
+    for (const [x, y, color] of [[-0.12, 0.1, paleta.pm], [0.12, 0.02, paleta[2]], [-0.02, -0.18, paleta[3]]]) caja(cuadro, [0.16, 0.14, 0.02], [x, y, 0.04], color)
     ;[paleta.arte, paleta.pm, paleta.qa].forEach((color, i) => cilindro(mueble, 0.08, 0.14, [-0.85 + i * 0.22, 0.74, 0.1], color))
   },
   pm({ mueble, caja, cilindro }) {

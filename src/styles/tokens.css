@@ -30,11 +30,12 @@
   --emo-sorpresa: #F07FB0;
   --emo-neutral: #FFFFFF;
 
-  /* "Oficina de agentes": one color per role (3D figures, cards and the board). Dark text on top */
+  /* "Oficina de agentes": one color per person (3D figures, cards and the board); 1-4 are the specialists. Dark text on top */
   --rol-pm: #F4B33A;
-  --rol-disenador: #F07FB0;
-  --rol-backend: #6FA3EE;
-  --rol-frontend: #EF7A54;
+  --rol-1: #F07FB0;
+  --rol-2: #6FA3EE;
+  --rol-3: #EF7A54;
+  --rol-4: #5CC4C9;
   --rol-qa: #7CC49B;
   --rol-arte: #B79AF0;
 

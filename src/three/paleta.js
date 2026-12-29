@@ -22,9 +22,10 @@ const VARIABLES = {
   sorpresa: '--emo-sorpresa',
   neutral: '--emo-neutral',
   pm: '--rol-pm',
-  disenador: '--rol-disenador',
-  backend: '--rol-backend',
-  frontend: '--rol-frontend',
+  1: '--rol-1',
+  2: '--rol-2',
+  3: '--rol-3',
+  4: '--rol-4',
   qa: '--rol-qa',
   arte: '--rol-arte',
 }

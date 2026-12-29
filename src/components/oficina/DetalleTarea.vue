@@ -5,6 +5,7 @@ import { COLUMNAS, nombreRol } from '../../data/oficina'
 
 const props = defineProps({
   tarea: { type: Object, required: true },
+  agentes: { type: Array, required: true },
   repo: { type: Object, default: null },
   /** (orden) => Promise<{ ok, error? }> */
   accion: { type: Function, required: true },
@@ -17,7 +18,7 @@ const error = ref('')
 const enviando = ref(false)
 onMounted(() => dialogo.value.showModal())
 
-const autor = (a) => (a === 'admin' ? 'Tú' : a === 'sistema' ? 'Sistema' : nombreRol(a))
+const autor = (a) => (a === 'admin' ? 'Tú' : a === 'sistema' ? 'Sistema' : nombreRol(props.agentes, a))
 const columna = () => COLUMNAS.find((c) => c.clave === props.tarea.columna)?.nombre
 
 async function enviar(tipo) {
@@ -33,7 +34,7 @@ async function enviar(tipo) {
   <dialog ref="dialogo" class="detalle" aria-labelledby="detalle-titulo" @close="emit('cerrar')" @click.self="dialogo.close()">
     <div class="detalle__cuerpo">
       <header>
-        <p class="muted">#{{ tarea.numero }} · {{ nombreRol(tarea.rol) }} · {{ columna() }}</p>
+        <p class="muted">#{{ tarea.numero }} · {{ nombreRol(agentes, tarea.rol) }} · {{ columna() }}<template v-if="tarea.revisa"> · la revisa {{ nombreRol(agentes, tarea.revisa) }}</template></p>
         <h2 id="detalle-titulo">{{ tarea.titulo }}</h2>
       </header>
       <p v-if="tarea.bloqueada" class="aviso"><strong>Necesita ayuda:</strong> {{ tarea.bloqueada }}</p>

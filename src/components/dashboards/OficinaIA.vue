@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue'
 import EstadoCarga from '../EstadoCarga.vue'
 import EscenaOficina from '../oficina/EscenaOficina.vue'
+import PasosProyecto from '../oficina/PasosProyecto.vue'
 import Tablero from '../oficina/Tablero.vue'
 import Bitacora from '../oficina/Bitacora.vue'
 import { useOficina } from '../../composables/useOficina'
@@ -27,13 +28,14 @@ const proyecto = computed(
     </div>
     <h3 v-else-if="proyecto" class="nombre">{{ proyecto.nombre }}</h3>
 
+    <PasosProyecto v-if="proyecto" :fase="proyecto.fase" />
     <EscenaOficina :proyecto="proyecto" :conectado="conectado && estado.conectado" />
 
     <template v-if="proyecto">
       <Tablero v-if="proyecto.tareas.length" :tareas="proyecto.tareas" :agentes="proyecto.agentes" />
       <section v-if="proyecto.registro.length" aria-labelledby="oficina-ultimo">
         <h3 id="oficina-ultimo">Lo último</h3>
-        <Bitacora :registro="proyecto.registro" />
+        <Bitacora :registro="proyecto.registro" :agentes="proyecto.agentes" />
       </section>
     </template>
   </div>

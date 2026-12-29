@@ -3,11 +3,15 @@ import { texturaPapel } from '../pulso/lapiz.js'
 import { crearCapa } from '../oficina/capa.js'
 import { crearEquipo } from '../oficina/equipo.js'
 import { crearMuebles } from '../oficina/muebles.js'
+import { crearPlano } from '../oficina/plano.js'
+import { EQUIPO_EJEMPLO } from '../../data/oficina.js'
 
 /**
- * "Oficina de agentes": six people, one per role, in an office drawn in pencil like Proyecto #2.
+ * "Oficina de agentes": the people of a project, in an office drawn in pencil like Proyecto #2.
  * What they do comes from the project's real state: they work at their desk, walk to QA to hand a
  * card over, meet when a decision is pending and have coffee when they are free.
+ *
+ * The team is fixed when the scene is created: with other people, create it again.
  *
  * params = {
  *   proyecto,            a project of the server's view (protocolo.ts), or null: an empty day
@@ -65,15 +69,17 @@ export default function crearOficina() {
       papel.repeat.set(40, 40)
       scene.add(new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: papel })))
 
-      muebles = crearMuebles(THREE, paleta)
+      const personas = params.proyecto?.agentes ?? EQUIPO_EJEMPLO
+      const plano = crearPlano(personas)
+      muebles = crearMuebles(THREE, paleta, personas, plano)
       scene.add(muebles.grupo)
       muebles.dibujarPizarron([])
 
-      equipo = crearEquipo(paleta)
+      equipo = crearEquipo(paleta, personas, plano)
       aplicar()
       multitud = crearMultitud(THREE, equipo, paleta)
       scene.add(multitud.grupo)
-      capa = crearCapa(THREE, canvas.parentElement, (rol) => params.onElegir?.(rol))
+      capa = crearCapa(THREE, canvas.parentElement, personas, (rol) => params.onElegir?.(rol))
 
       camera.fov = 26
       camera.near = 0.5

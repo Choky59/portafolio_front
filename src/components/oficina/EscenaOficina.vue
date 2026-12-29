@@ -2,7 +2,7 @@
 /** The office in 3D (src/three/escenas/oficina-ia.js) with a line about the chosen person. */
 import { computed, ref, watch } from 'vue'
 import ThreeCanvas from '../ThreeCanvas.vue'
-import { FASES, nombreRol, PAUSAS, queHace } from '../../data/oficina'
+import { colorRol, FASES, PAUSAS, queHace } from '../../data/oficina'
 
 const props = defineProps({
   /** A project of the server's view, or null */
@@ -14,6 +14,8 @@ const props = defineProps({
 const elegido = ref(null)
 watch(() => props.proyecto?.id, () => (elegido.value = null))
 
+// The office is set up for its people: another team, another scene
+const equipo = computed(() => (props.proyecto ? `${props.proyecto.id}:${props.proyecto.agentes.map((a) => a.rol + a.color + a.nombre).join()}` : ''))
 const cargarEscena = () => import('../../three/escenas/oficina-ia.js')
 const params = computed(() => ({
   proyecto: props.proyecto,
@@ -32,21 +34,21 @@ const detalle = computed(() => {
   const agente = props.proyecto?.agentes.find((a) => a.rol === elegido.value)
   if (!agente) return null
   const tarea = props.proyecto.tareas.find((t) => t.id === agente.tareaId)
-  return { rol: agente.rol, nombre: nombreRol(agente.rol), hace: queHace(agente), tarea: tarea ? `#${tarea.numero} ${tarea.titulo}` : '' }
+  return { color: colorRol(props.proyecto.agentes, agente.rol), nombre: agente.nombre, hace: queHace(agente), tarea: tarea ? `#${tarea.numero} ${tarea.titulo}` : '' }
 })
 </script>
 
 <template>
   <div class="oficina">
     <div class="escena">
-      <ThreeCanvas :cargar="cargarEscena" :params="params" interactivo>
+      <ThreeCanvas :key="equipo" :cargar="cargarEscena" :params="params" interactivo>
         <template #poster><div class="escena__poster" /></template>
       </ThreeCanvas>
       <p class="escena__estado" role="status">{{ estado }}</p>
     </div>
     <p class="detalle" aria-live="polite">
       <template v-if="detalle">
-        <span class="detalle__color" :style="{ background: `var(--rol-${detalle.rol})` }" aria-hidden="true" />
+        <span class="detalle__color" :style="{ background: detalle.color }" aria-hidden="true" />
         <strong>{{ detalle.nombre }}</strong> · {{ detalle.hace }}<template v-if="detalle.tarea"> · {{ detalle.tarea }}</template>
       </template>
       <span v-else class="muted">Elige a una persona para ver en qué está.</span>

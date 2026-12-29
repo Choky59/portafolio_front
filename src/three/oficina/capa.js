@@ -1,25 +1,25 @@
-import { nombreRol, queHace, ROLES } from '../../data/oficina.js'
+import { queHace } from '../../data/oficina.js'
 
 /**
  * HTML over the canvas: one tag per person with their job and what they are doing (or what they are
  * saying, when they hand something over). Buttons, so the keyboard and screen readers get them.
  * Styles: components/oficina/EscenaOficina.vue.
  */
-export function crearCapa(THREE, contenedor, alElegir) {
+export function crearCapa(THREE, contenedor, personas, alElegir) {
   const capa = document.createElement('div')
   capa.className = 'oficina-capa'
   contenedor.appendChild(capa)
   const v = new THREE.Vector3()
-  const etiquetas = ROLES.map((r) => {
+  const etiquetas = personas.map((r) => {
     const el = document.createElement('button')
     el.type = 'button'
     el.className = 'oficina-tag'
-    el.style.setProperty('--rol', `var(--rol-${r.clave})`)
+    el.style.setProperty('--rol', `var(--rol-${r.color})`)
     const nombre = document.createElement('strong')
-    nombre.textContent = r.corto
+    nombre.textContent = r.nombre
     const linea = document.createElement('span')
     el.append(nombre, linea)
-    el.addEventListener('click', () => alElegir(r.clave))
+    el.addEventListener('click', () => alElegir(r.rol))
     capa.appendChild(el)
     return { el, linea, clave: '' }
   })
@@ -34,7 +34,7 @@ export function crearCapa(THREE, contenedor, alElegir) {
         if (clave !== e.clave) {
           e.clave = clave
           e.linea.textContent = texto
-          e.el.setAttribute('aria-label', `${nombreRol(p.rol)}: ${agente ? queHace(agente) : 'Libre'}`)
+          e.el.setAttribute('aria-label', `${personas[i].nombre}: ${agente ? queHace(agente) : 'Libre'}`)
           e.el.setAttribute('aria-pressed', String(elegido === p.rol))
           e.el.dataset.estado = agente?.estado ?? 'libre'
           e.el.classList.toggle('oficina-tag--habla', !!p.dicho)

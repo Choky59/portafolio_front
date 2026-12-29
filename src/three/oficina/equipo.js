@@ -1,9 +1,7 @@
 import { CLAVES_EMOCION } from '../pulso/emociones.js'
-import { ROLES } from '../../data/oficina.js'
-import { camino, LUGARES } from './plano.js'
 
 /**
- * The six people: where each one should be according to the real state of the project, and how they
+ * The people of the project: where each one should be according to the real state of the project, and how they
  * get there. It has the arrays multitud.js draws (like simulacion.js), one position per person.
  */
 const VELOCIDAD = 2.3
@@ -12,8 +10,9 @@ const PASO = 4.6 // leg swing per unit walked
 const ENTREGA_S = 2.6
 const ALEGRIA = CLAVES_EMOCION.indexOf('alegria')
 
-export function crearEquipo(paleta) {
-  const n = ROLES.length
+/** personas: [{ rol, nombre, color }]; plano: crearPlano(personas) */
+export function crearEquipo(paleta, personas, { lugares, camino }) {
+  const n = personas.length
   const equipo = {
     n,
     x: new Float32Array(n),
@@ -25,30 +24,32 @@ export function crearEquipo(paleta) {
     emocion: new Int8Array(n).fill(-1),
     mezcla: new Float32Array(n).fill(1),
     pelo: Uint8Array.from({ length: n }, (_, i) => (i === 3 ? 0 : 1)),
-    color: ROLES.map((r) => paleta[r.clave]),
+    color: personas.map((p) => paleta[p.color]),
   }
-  const gente = ROLES.map((r, i) => ({ rol: r.clave, i, lugar: `cafe:${i}`, ruta: [], recados: [], espera: 0, dicho: '' }))
+  const gente = personas.map((p, i) => ({ rol: p.rol, i, lugar: `cafe:${i}`, ruta: [], recados: [], espera: 0, dicho: '' }))
   let proyecto = null
 
   /** Where someone goes when they have nothing to hand over */
   function destino({ rol, i }) {
     const fase = proyecto?.fase
     const agente = proyecto?.agentes.find((a) => a.rol === rol)
-    if (agente?.estado === 'trabajando') return agente.tipo === 'plan' ? 'pizarron' : `puesto:${rol}`
+    // The proposal is discussed at the table, all together
+    if (proyecto?.agentes.some((a) => a.tipo === 'opinion')) return `mesa:${i}`
+    if (agente?.estado === 'trabajando') return ['equipo', 'plan'].includes(agente.tipo) ? 'pizarron' : `puesto:${rol}`
     if (agente?.estado === 'bloqueado') return `puesto:${rol}`
     // Waiting for a decision, or celebrating: everybody at the table
-    if (['por_aprobar', 'por_entregar', 'entregando', 'terminado'].includes(fase)) return `mesa:${i}`
+    if (['por_responder', 'por_aprobar', 'por_entregar', 'entregando', 'terminado'].includes(fase)) return `mesa:${i}`
     return `cafe:${i}`
   }
 
   function ir(p, a) {
-    if (p.lugar === a) return
+    if (p.lugar === a || !lugares[a]) return
     p.ruta = camino(p.lugar, a)
     p.lugar = a
   }
 
   function colocar(p) {
-    const l = LUGARES[p.lugar]
+    const l = lugares[p.lugar]
     p.ruta = []
     equipo.x[p.i] = l.x
     equipo.z[p.i] = l.z
@@ -61,11 +62,26 @@ export function crearEquipo(paleta) {
     for (const t of ahora.tareas) {
       const previa = antes.tareas.find((x) => x.id === t.id)
       if (!previa || previa.columna === t.columna) continue
-      const de = t.columna === 'en_qa' ? t.rol : t.columna === 'con_cambios' && previa.columna === 'en_qa' ? 'qa' : null
+      // QA, or the colleague who is giving an opinion on that card
+      const quienRevisa = (p) => p.agentes.find((a) => a.tareaId === t.id && a.tipo === 'revision')?.rol ?? 'qa'
+      const revisor = quienRevisa(t.columna === 'en_qa' ? ahora : antes)
+      const de = t.columna === 'en_qa' ? t.rol : t.columna === 'con_cambios' && previa.columna === 'en_qa' ? revisor : null
       if (!de) continue
       const quien = gente.find((p) => p.rol === de)
+      if (!quien || !lugares[`visita:${t.rol}`]) continue
       // If several come together (a reconnection), only the last ones are acted out
-      quien.recados = [...quien.recados, { a: `visita:${de === 'qa' ? t.rol : 'qa'}`, texto: de === 'qa' ? `La #${t.numero} tiene detalles` : `Te paso la #${t.numero}` }].slice(-2)
+      quien.recados = [...quien.recados, { a: `visita:${de === t.rol ? revisor : t.rol}`, texto: de === t.rol ? `Te paso la #${t.numero}` : `La #${t.numero} tiene detalles` }].slice(-2)
+    }
+  }
+
+  /** Whoever finished giving their opinion on the proposal says it at the table */
+  function opiniones(antes, ahora) {
+    for (const p of gente) {
+      const opinaba = (v) => v.agentes.find((a) => a.rol === p.rol)?.tipo === 'opinion'
+      if (!opinaba(antes) || opinaba(ahora)) continue
+      const dicho = ahora.registro.filter((r) => r.rol === p.rol).at(-1)?.texto ?? ''
+      if (/^Pidió/.test(dicho)) p.recados.push({ a: `mesa:${p.i}`, texto: 'Yo le cambiaría algo' })
+      else if (/^Está de acuerdo/.test(dicho)) p.recados.push({ a: `mesa:${p.i}`, texto: 'A mí me gusta' })
     }
   }
 
@@ -81,7 +97,7 @@ export function crearEquipo(paleta) {
             ? ['arte', { a: `visita:${a.rol}`, texto: 'Aquí está tu imagen' }]
             : []
       const quien = gente.find((p) => p.rol === de)
-      if (quien) quien.recados = [...quien.recados, recado].slice(-2)
+      if (quien && lugares[recado.a]) quien.recados = [...quien.recados, recado].slice(-2)
     }
   }
 
@@ -94,6 +110,7 @@ export function crearEquipo(paleta) {
       if (mismo && !saltar) {
         recados(proyecto, nuevo)
         recadosDeArte(proyecto, nuevo)
+        opiniones(proyecto, nuevo)
       }
       proyecto = nuevo
       equipo.emocion.fill(nuevo?.fase === 'terminado' ? ALEGRIA : -1)
@@ -142,7 +159,7 @@ export function crearEquipo(paleta) {
         equipo.rapidez[i] += ((anda ? VELOCIDAD : 0) - equipo.rapidez[i]) * Math.min(1, dt * 10)
         equipo.fase[i] += equipo.rapidez[i] * dt * PASO
         if (anda) continue
-        girar(i, LUGARES[p.lugar].yaw, dt)
+        girar(i, lugares[p.lugar].yaw, dt)
         if (p.recados.length && p.lugar === p.recados[0].a) {
           p.dicho = p.recados.shift().texto
           p.espera = ENTREGA_S

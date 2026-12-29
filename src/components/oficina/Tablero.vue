@@ -1,7 +1,7 @@
 <script setup>
 /** The Trello-like board. With `abrible`, each card is a button that emits `abrir(tarea)`. */
 import { computed } from 'vue'
-import { COLUMNAS, nombreRol, queHace } from '../../data/oficina'
+import { colorRol, COLUMNAS, nombreRol, queHace } from '../../data/oficina'
 
 const props = defineProps({
   tareas: { type: Array, required: true },
@@ -15,7 +15,7 @@ const columnas = computed(() => COLUMNAS.map((c) => ({ ...c, tareas: props.tarea
 function pie(t) {
   if (t.bloqueada) return 'Necesita ayuda'
   const agente = props.agentes.find((a) => a.estado === 'trabajando' && a.tareaId === t.id)
-  if (agente) return agente.rol === t.rol ? queHace(agente) : `${nombreRol(agente.rol)}: ${queHace(agente).toLowerCase()}`
+  if (agente) return agente.rol === t.rol ? queHace(agente) : `${agente.nombre}: ${queHace(agente).toLowerCase()}`
   if (t.columna === 'por_hacer') {
     const faltan = props.tareas.filter((x) => t.depende.includes(x.id) && x.columna !== 'listo').map((x) => `#${x.numero}`)
     if (faltan.length) return `Espera a ${faltan.join(', ')}`
@@ -38,11 +38,11 @@ const activa = (t) => props.agentes.some((a) => a.estado === 'trabajando' && a.t
             :type="abrible ? 'button' : undefined"
             class="tarjeta"
             :class="{ 'tarjeta--activa': activa(t), 'tarjeta--bloqueada': t.bloqueada }"
-            :style="{ '--rol': `var(--rol-${t.rol})` }"
+            :style="{ '--rol': colorRol(agentes, t.rol) }"
             @click="abrible && $emit('abrir', t)"
           >
             <span class="tarjeta__cabeza">
-              <span class="tarjeta__rol">{{ nombreRol(t.rol) }}</span>
+              <span class="tarjeta__rol">{{ nombreRol(agentes, t.rol) }}</span>
               <span class="muted">#{{ t.numero }}</span>
             </span>
             <span class="tarjeta__titulo">{{ t.titulo }}</span>

@@ -3,10 +3,11 @@ import { texturaPapel } from '../pulso/lapiz.js'
 import { acercar } from '../piezas.js'
 import { crearEquipo } from '../oficina/equipo.js'
 import { crearMuebles } from '../oficina/muebles.js'
+import { crearPlano } from '../oficina/plano.js'
+import { EQUIPO_EJEMPLO } from '../../data/oficina.js'
 
 /** Cover for Proyecto #4 (card and header): the office on a busy day that repeats. No HTML nor clicks. */
 
-const ROLES = ['pm', 'disenador', 'backend', 'frontend', 'qa', 'arte']
 const TAREAS = ['disenador', 'backend', 'frontend', 'backend', 'frontend', 'disenador'].map((rol, i) => ({ id: String(i), numero: i + 1, rol, bloqueada: false }))
 const COLUMNAS = ['por_hacer', 'en_curso', 'en_qa', 'listo']
 const CADA_S = 7
@@ -17,7 +18,7 @@ function dia(n) {
     id: 'portada',
     fase: 'trabajando',
     tareas: TAREAS.map((t, i) => ({ ...t, columna: COLUMNAS[(n + i) % COLUMNAS.length] })),
-    agentes: ROLES.map((rol, i) => ({ rol, tipo: 'tarea', estado: (n + i) % 3 ? 'trabajando' : 'libre' })),
+    agentes: EQUIPO_EJEMPLO.map((p, i) => ({ ...p, tipo: 'tarea', estado: (n + i) % 3 ? 'trabajando' : 'libre' })),
   }
 }
 
@@ -42,8 +43,9 @@ export default function crearPortadaOficina() {
       grupo = new THREE.Group()
       scene.add(grupo)
       grupo.add(new THREE.Mesh(new THREE.CircleGeometry(16, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: papel })))
-      muebles = crearMuebles(THREE, paleta)
-      equipo = crearEquipo(paleta)
+      const plano = crearPlano(EQUIPO_EJEMPLO)
+      muebles = crearMuebles(THREE, paleta, EQUIPO_EJEMPLO, plano)
+      equipo = crearEquipo(paleta, EQUIPO_EJEMPLO, plano)
       equipo.setProyecto(dia(n))
       muebles.dibujarPizarron(dia(n).tareas)
       multitud = crearMultitud(THREE, equipo, paleta)
