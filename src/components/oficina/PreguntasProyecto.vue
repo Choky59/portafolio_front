@@ -9,7 +9,6 @@ const props = defineProps({
   accion: { type: Function, required: true },
 })
 
-const OTRA = '__otra__'
 const nuevas = computed(() => props.preguntas.filter((q) => q.respuesta === null))
 /** [{ tema, preguntas: [{ q, n }] }], in the order they were asked */
 const temas = computed(() => {
@@ -28,6 +27,8 @@ function borrador() {
   }
 }
 const datos = reactive({ elegida: {}, escrita: {}, extra: '', ...borrador() })
+// A draft may have an option that isn't there (an older version of this form)
+for (const q of props.preguntas) if (!q.opciones.includes(datos.elegida[q.id])) delete datos.elegida[q.id]
 watch(datos, () => {
   try {
     localStorage.setItem(LLAVE, JSON.stringify(datos))
@@ -38,7 +39,8 @@ watch(datos, () => {
 
 const error = ref('')
 const enviando = ref(false)
-const respuesta = (q) => (q.opciones.length && datos.elegida[q.id] !== OTRA ? (datos.elegida[q.id] ?? '') : (datos.escrita[q.id] ?? '').trim())
+/** The option, what was written, or both */
+const respuesta = (q) => [datos.elegida[q.id], datos.escrita[q.id]?.trim()].filter(Boolean).join('. ')
 const contestadas = computed(() => nuevas.value.filter(respuesta).length)
 
 async function enviar(mas) {
@@ -66,11 +68,16 @@ async function enviar(mas) {
           <legend>{{ n }}. {{ q.pregunta }}</legend>
           <p v-if="q.ayuda" class="muted ayuda">{{ q.ayuda }}</p>
           <label v-for="o in q.opciones" :key="o" class="opcion"><input v-model="datos.elegida[q.id]" type="radio" :name="q.id" :value="o" /> {{ o }}</label>
-          <label class="opcion"><input v-model="datos.elegida[q.id]" type="radio" :name="q.id" :value="OTRA" /> Otra respuesta</label>
-          <input v-if="datos.elegida[q.id] === OTRA" v-model="datos.escrita[q.id]" class="input" :aria-label="`Tu respuesta: ${q.pregunta}`" maxlength="2000" />
-          <label class="opcion">
-            <input v-model="datos.elegida[q.id]" type="radio" :name="q.id" value="" /> Decidan ustedes<span v-if="q.sugerencia" class="muted">&nbsp;({{ q.sugerencia }})</span>
-          </label>
+          <label class="opcion"><input v-model="datos.elegida[q.id]" type="radio" :name="q.id" :value="undefined" /> Ninguna de estas</label>
+          <textarea
+            v-model="datos.escrita[q.id]"
+            class="input"
+            rows="2"
+            maxlength="2000"
+            :aria-label="`Escribe tu respuesta: ${q.pregunta}`"
+            placeholder="Escribe tu respuesta o agrega detalles"
+          />
+          <p v-if="q.sugerencia" class="muted ayuda">Si no contestas: {{ q.sugerencia }}</p>
         </fieldset>
         <div v-else class="field">
           <label :for="`pregunta-${q.id}`">{{ n }}. {{ q.pregunta }}</label>
