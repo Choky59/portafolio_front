@@ -61,6 +61,8 @@ const hosting = {
         ...(SITIO.includes('-prueba-') ? [{ key: 'X-Robots-Tag', value: 'noindex' }] : []),
       ],
     },
+    // The design's board opens the screens isolated, without an origin: their fonts need this
+    { source: '/propuesta/diseno/**', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }] },
   ],
 }
 writeFileSync(path.join(carpeta, 'firebase.json'), JSON.stringify({ hosting }, null, 2))
