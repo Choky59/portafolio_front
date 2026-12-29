@@ -1,0 +1,61 @@
+name: Publicar un proyecto de la oficina
+
+# Puts online a project made by the office of agents (Proyecto #4), in a Firebase Hosting site of its
+# own: https://<sitio>.web.app. Launched by the office's worker (portafolio_back, src/oficina/trabajador).
+# The page comes from the API as it was built there: nothing of the project runs here.
+#
+# Uses the same secret and variable as deploy.yml: FIREBASE_SERVICE_ACCOUNT and VITE_API_URL.
+
+run-name: Publicar ${{ inputs.sitio }} (${{ inputs.pedido }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      sitio:
+        description: Nombre del sitio en Firebase
+        required: true
+      llave:
+        description: Con qué se recoge la página en el API
+        required: true
+      pedido:
+        description: Número del turno que lo pidió
+        required: true
+
+concurrency:
+  group: publicar-${{ inputs.sitio }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 8
+    env:
+      SITIO: ${{ inputs.sitio }}
+      LLAVE: ${{ inputs.llave }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Recoger la página
+        run: node scripts/publicar-proyecto.mjs "$RUNNER_TEMP/publicar"
+
+      - name: Publicar en Firebase
+        env:
+          CUENTA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/cuenta.json"
+          (umask 077 && printf '%s' "$CUENTA" > "$GOOGLE_APPLICATION_CREDENTIALS")
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          npm install --global --no-audit --no-fund firebase-tools@14
+          cd "$RUNNER_TEMP/publicar"
+          firebase hosting:sites:get "$SITIO" --project proyectos-andres --non-interactive >/dev/null 2>&1 ||
+            firebase hosting:sites:create "$SITIO" --project proyectos-andres --non-interactive
+          firebase deploy --only hosting --project proyectos-andres --non-interactive

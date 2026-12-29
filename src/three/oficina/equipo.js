@@ -38,7 +38,7 @@ export function crearEquipo(paleta, personas, { lugares, camino }) {
     if (agente?.estado === 'trabajando') return ['equipo', 'plan'].includes(agente.tipo) ? 'pizarron' : `puesto:${rol}`
     if (agente?.estado === 'bloqueado') return `puesto:${rol}`
     // Waiting for a decision, or celebrating: everybody at the table
-    if (['por_responder', 'por_aprobar', 'por_entregar', 'entregando', 'terminado'].includes(fase)) return `mesa:${i}`
+    if (['por_responder', 'por_aprobar', 'por_entregar', 'entregando', 'publicando', 'terminado'].includes(fase)) return `mesa:${i}`
     return `cafe:${i}`
   }
 

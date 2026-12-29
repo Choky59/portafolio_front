@@ -29,6 +29,7 @@ const proyecto = computed(
     <h3 v-else-if="proyecto" class="nombre">{{ proyecto.nombre }}</h3>
 
     <PasosProyecto v-if="proyecto" :fase="proyecto.fase" />
+    <p v-if="proyecto?.url" class="nombre"><a class="btn" :href="proyecto.url" target="_blank" rel="noopener">Abrir el proyecto</a></p>
     <EscenaOficina :proyecto="proyecto" :conectado="conectado && estado.conectado" />
 
     <template v-if="proyecto">

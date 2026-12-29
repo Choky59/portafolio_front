@@ -32,6 +32,7 @@ export const FASES = {
   cerrando: 'Pruebas finales',
   por_entregar: 'Entrega en revisión',
   entregando: 'Entregando',
+  publicando: 'Publicando en internet',
   terminado: 'Terminado',
   error: 'Detenido por un problema',
 }

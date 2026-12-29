@@ -171,7 +171,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
           <p v-if="proyecto.repo">
             <a :href="`${proyecto.repo.url}/tree/desarrollo`" target="_blank" rel="noopener">Ver la rama desarrollo en GitHub</a>
           </p>
-          <button type="button" class="btn" @click="ordenar({ tipo: 'entrega:aprobar' })">Aprobar y pasar a main</button>
+          <button type="button" class="btn" @click="ordenar({ tipo: 'entrega:aprobar' })">Aprobar y publicar</button>
           <form class="cambios" @submit.prevent="pedirCambios">
             <div class="field">
               <label for="entrega-cambios">O pide cambios</label>
@@ -180,6 +180,23 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
             <Adjuntos v-model:subiendo="subiendo" :proyecto-id="proyecto.id" :adjuntos="proyecto.adjuntos" para="para los cambios" :accion="ordenar" />
             <button class="btn btn--ghost btn--sm" :disabled="subiendo || !cambios.trim()">Pedir cambios</button>
           </form>
+        </section>
+
+        <section v-if="proyecto.fase === 'terminado'" class="card nuevo" aria-labelledby="sitio-titulo">
+          <h2 id="sitio-titulo">{{ proyecto.sitio?.publicado ? 'Tu proyecto está en línea' : 'Publícalo en internet' }}</h2>
+          <p v-if="proyecto.sitio?.error" class="error texto" role="alert">No se pudo publicar: {{ proyecto.sitio.error }}</p>
+          <template v-if="proyecto.sitio?.publicado">
+            <p class="texto"><a :href="proyecto.sitio.url" target="_blank" rel="noopener">{{ proyecto.sitio.url }}</a></p>
+            <details>
+              <summary>Clave del dueño</summary>
+              <p class="muted ayuda">Abre lo que la página guarda solo para el dueño, si lo tiene. Quien la tenga puede ver y cambiar esos datos.</p>
+              <code class="clave">{{ proyecto.sitio.clave }}</code>
+            </details>
+          </template>
+          <p v-else class="muted ayuda">Tendrá su propia dirección y su propia base de datos.</p>
+          <button type="button" class="btn" :class="{ 'btn--ghost btn--sm': proyecto.sitio?.publicado }" @click="ordenar({ tipo: 'publicar' })">
+            {{ proyecto.sitio?.publicado ? 'Publicar otra vez' : 'Publicar' }}
+          </button>
         </section>
 
         <EscenaOficina :proyecto="proyecto" :conectado="conectado && estado.conectado" />
@@ -211,7 +228,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
           <span class="muted">Turnos de hoy: {{ estado.turnosHoy }} de {{ estado.turnosDia }}</span>
           <button v-if="!quitando" type="button" class="btn btn--danger btn--sm" @click="quitando = true">Quitar de la oficina</button>
           <span v-else class="botones">
-            Se borra el tablero; el repositorio se queda en GitHub.
+            Se borra el tablero; el repositorio, la página y sus datos se quedan.
             <button type="button" class="btn btn--danger btn--sm" @click="quitar">Sí, quitar</button>
             <button type="button" class="btn btn--ghost btn--sm" @click="quitando = false">Cancelar</button>
           </span>
@@ -295,6 +312,11 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
   padding: 12px 16px;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
+}
+
+.clave {
+  user-select: all;
+  overflow-wrap: anywhere;
 }
 
 .error {
