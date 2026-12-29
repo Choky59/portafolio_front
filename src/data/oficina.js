@@ -26,7 +26,7 @@ export const FASES = {
   entendiendo: 'Estudiando el proyecto',
   propuesta: 'Preparando la propuesta',
   planeando: 'Repartiendo el trabajo',
-  por_responder: 'Con preguntas para el cliente',
+  por_responder: 'Esperando las respuestas del cliente',
   por_aprobar: 'Propuesta lista para verse',
   trabajando: 'Trabajando',
   cerrando: 'Pruebas finales',

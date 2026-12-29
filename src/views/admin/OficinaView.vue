@@ -66,6 +66,7 @@ async function quitar() {
 }
 
 const viendo = ref(false)
+const recargar = () => location.reload()
 const abierta = ref(null)
 const tarea = computed(() => proyecto.value?.tareas.find((t) => t.id === abierta.value) ?? null)
 const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
@@ -141,9 +142,15 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
           <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'reintentar' })">Reintentar</button>
         </div>
 
+        <!-- This page is older than the server: it wouldn't show what the project is waiting for -->
+        <div v-if="!FASES[proyecto.fase]" class="aviso" role="alert">
+          <p>Hay una versión nueva de la oficina. Recarga para ver qué sigue.</p>
+          <button type="button" class="btn btn--sm" @click="recargar">Recargar</button>
+        </div>
+
         <PasosProyecto :fase="proyecto.fase" />
 
-        <PreguntasProyecto v-if="proyecto.fase === 'por_responder'" :key="proyecto.id" :preguntas="proyecto.preguntas" :accion="ordenar" />
+        <PreguntasProyecto v-if="proyecto.fase === 'por_responder'" :key="proyecto.id" :proyecto-id="proyecto.id" :preguntas="proyecto.preguntas" :accion="ordenar" />
 
         <PropuestaProyecto
           v-if="proyecto.fase === 'por_aprobar'"

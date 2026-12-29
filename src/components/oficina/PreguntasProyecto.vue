@@ -1,8 +1,9 @@
 <script setup>
-/** Admin: what the project manager needs to know before planning. Nothing is required: empty means "you decide". */
-import { computed, reactive, ref } from 'vue'
+/** Admin: the project manager's interview, by topic. Nothing is required: empty means "you decide". */
+import { computed, reactive, ref, watch } from 'vue'
 
 const props = defineProps({
+  proyectoId: { type: String, required: true },
   preguntas: { type: Array, required: true },
   /** (orden) => Promise<{ ok, error? }> */
   accion: { type: Function, required: true },
@@ -10,47 +11,85 @@ const props = defineProps({
 
 const OTRA = '__otra__'
 const nuevas = computed(() => props.preguntas.filter((q) => q.respuesta === null))
-const elegida = reactive({})
-const escrita = reactive({})
+/** [{ tema, preguntas: [{ q, n }] }], in the order they were asked */
+const temas = computed(() => {
+  const grupos = new Map()
+  nuevas.value.forEach((q, i) => grupos.set(q.tema ?? '', [...(grupos.get(q.tema ?? '') ?? []), { q, n: i + 1 }]))
+  return [...grupos].map(([tema, preguntas]) => ({ tema, preguntas }))
+})
+
+// A long form: what is written survives closing the page
+const LLAVE = `oficina-respuestas-${props.proyectoId}`
+function borrador() {
+  try {
+    return JSON.parse(localStorage.getItem(LLAVE)) ?? {}
+  } catch {
+    return {}
+  }
+}
+const datos = reactive({ elegida: {}, escrita: {}, extra: '', ...borrador() })
+watch(datos, () => {
+  try {
+    localStorage.setItem(LLAVE, JSON.stringify(datos))
+  } catch {
+    // without storage it only lives on the page
+  }
+})
+
 const error = ref('')
 const enviando = ref(false)
+const respuesta = (q) => (q.opciones.length && datos.elegida[q.id] !== OTRA ? (datos.elegida[q.id] ?? '') : (datos.escrita[q.id] ?? '').trim())
+const contestadas = computed(() => nuevas.value.filter(respuesta).length)
 
-const respuesta = (q) => (q.opciones.length && elegida[q.id] !== OTRA ? (elegida[q.id] ?? '') : (escrita[q.id] ?? '').trim())
-
-async function enviar() {
+async function enviar(mas) {
   enviando.value = true
-  const r = await props.accion({ tipo: 'responder', respuestas: Object.fromEntries(nuevas.value.map((q) => [q.id, respuesta(q)])) })
+  const respuestas = Object.fromEntries(nuevas.value.map((q) => [q.id, respuesta(q)]))
+  const r = await props.accion({ tipo: 'responder', respuestas, extra: datos.extra, mas })
   enviando.value = false
   error.value = r.ok ? '' : r.error
+  if (r.ok) localStorage.removeItem(LLAVE)
 }
 </script>
 
 <template>
-  <form class="card preguntas" aria-labelledby="preguntas-titulo" @submit.prevent="enviar">
+  <form class="card preguntas" aria-labelledby="preguntas-titulo" @submit.prevent="enviar(false)">
     <div>
-      <h2 id="preguntas-titulo">El project manager tiene {{ nuevas.length === 1 ? 'una pregunta' : `${nuevas.length} preguntas` }}</h2>
-      <p class="muted">Con esto arma el equipo y te preparan una propuesta para ver. Lo que dejes sin contestar lo decide el equipo con su sugerencia.</p>
+      <h2 id="preguntas-titulo">El equipo espera tus respuestas</h2>
+      <p class="muted">
+        El project manager tiene {{ nuevas.length === 1 ? 'una pregunta' : `${nuevas.length} preguntas` }} para entender lo que quieres. Lo que dejes sin contestar lo decide el equipo con su sugerencia.
+      </p>
     </div>
-    <template v-for="(q, i) in nuevas" :key="q.id">
-      <fieldset v-if="q.opciones.length">
-        <legend>{{ i + 1 }}. {{ q.pregunta }}</legend>
-        <p v-if="q.ayuda" class="muted ayuda">{{ q.ayuda }}</p>
-        <label v-for="o in q.opciones" :key="o" class="opcion"><input v-model="elegida[q.id]" type="radio" :name="q.id" :value="o" /> {{ o }}</label>
-        <label class="opcion"><input v-model="elegida[q.id]" type="radio" :name="q.id" :value="OTRA" /> Otra respuesta</label>
-        <input v-if="elegida[q.id] === OTRA" v-model="escrita[q.id]" class="input" :aria-label="`Tu respuesta: ${q.pregunta}`" maxlength="2000" />
-        <label class="opcion">
-          <input v-model="elegida[q.id]" type="radio" :name="q.id" value="" /> Decidan ustedes<span v-if="q.sugerencia" class="muted">&nbsp;({{ q.sugerencia }})</span>
-        </label>
-      </fieldset>
-      <div v-else class="field">
-        <label :for="`pregunta-${q.id}`">{{ i + 1 }}. {{ q.pregunta }}</label>
-        <p v-if="q.ayuda" :id="`ayuda-${q.id}`" class="muted ayuda">{{ q.ayuda }}</p>
-        <textarea :id="`pregunta-${q.id}`" v-model="escrita[q.id]" class="input" rows="2" maxlength="2000" :aria-describedby="q.ayuda ? `ayuda-${q.id}` : undefined" />
-        <p v-if="q.sugerencia" class="muted ayuda">Si lo dejas vacío: {{ q.sugerencia }}</p>
-      </div>
-    </template>
+    <section v-for="g in temas" :key="g.tema" class="tema">
+      <h3 v-if="g.tema">{{ g.tema }}</h3>
+      <template v-for="{ q, n } in g.preguntas" :key="q.id">
+        <fieldset v-if="q.opciones.length">
+          <legend>{{ n }}. {{ q.pregunta }}</legend>
+          <p v-if="q.ayuda" class="muted ayuda">{{ q.ayuda }}</p>
+          <label v-for="o in q.opciones" :key="o" class="opcion"><input v-model="datos.elegida[q.id]" type="radio" :name="q.id" :value="o" /> {{ o }}</label>
+          <label class="opcion"><input v-model="datos.elegida[q.id]" type="radio" :name="q.id" :value="OTRA" /> Otra respuesta</label>
+          <input v-if="datos.elegida[q.id] === OTRA" v-model="datos.escrita[q.id]" class="input" :aria-label="`Tu respuesta: ${q.pregunta}`" maxlength="2000" />
+          <label class="opcion">
+            <input v-model="datos.elegida[q.id]" type="radio" :name="q.id" value="" /> Decidan ustedes<span v-if="q.sugerencia" class="muted">&nbsp;({{ q.sugerencia }})</span>
+          </label>
+        </fieldset>
+        <div v-else class="field">
+          <label :for="`pregunta-${q.id}`">{{ n }}. {{ q.pregunta }}</label>
+          <p v-if="q.ayuda" :id="`ayuda-${q.id}`" class="muted ayuda">{{ q.ayuda }}</p>
+          <textarea :id="`pregunta-${q.id}`" v-model="datos.escrita[q.id]" class="input" rows="2" maxlength="2000" :aria-describedby="q.ayuda ? `ayuda-${q.id}` : undefined" />
+          <p v-if="q.sugerencia" class="muted ayuda">Si lo dejas vacío: {{ q.sugerencia }}</p>
+        </div>
+      </template>
+    </section>
+    <div class="field">
+      <label for="pregunta-extra">¿Algo más que debamos saber?</label>
+      <textarea id="pregunta-extra" v-model="datos.extra" class="input" rows="3" maxlength="4000" placeholder="Lo que nadie te preguntó y es importante" />
+    </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <button class="btn" :disabled="enviando">Enviar respuestas</button>
+    <div class="botones">
+      <button class="btn" :disabled="enviando">Enviar y empezar</button>
+      <button type="button" class="btn btn--ghost" :disabled="enviando" @click="enviar(true)">Enviar y que me pregunten más</button>
+      <span class="muted">{{ contestadas }} de {{ nuevas.length }} contestadas</span>
+    </div>
   </form>
 </template>
 
@@ -60,6 +99,26 @@ async function enviar() {
   gap: 22px;
   justify-items: start;
   padding: 20px;
+}
+
+.tema {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+  width: 100%;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.tema h3 {
+  margin: 0;
+}
+
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .preguntas h2 {
