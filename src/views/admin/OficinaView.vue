@@ -6,6 +6,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import EstadoCarga from '../../components/EstadoCarga.vue'
+import Adjuntos from '../../components/oficina/Adjuntos.vue'
 import Bitacora from '../../components/oficina/Bitacora.vue'
 import DetalleTarea from '../../components/oficina/DetalleTarea.vue'
 import PreguntasProyecto from '../../components/oficina/PreguntasProyecto.vue'
@@ -55,6 +56,7 @@ async function crear() {
 }
 
 const cambios = ref('')
+const subiendo = ref(false)
 async function pedirCambios() {
   if ((await ordenar({ tipo: 'entrega:cambios', texto: cambios.value })).ok) cambios.value = ''
 }
@@ -150,13 +152,15 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
 
         <PasosProyecto :fase="proyecto.fase" />
 
-        <PreguntasProyecto v-if="proyecto.fase === 'por_responder'" :key="proyecto.id" :proyecto-id="proyecto.id" :preguntas="proyecto.preguntas" :accion="ordenar" />
+        <PreguntasProyecto v-if="proyecto.fase === 'por_responder'" :key="proyecto.id" :proyecto-id="proyecto.id" :preguntas="proyecto.preguntas" :adjuntos="proyecto.adjuntos" :accion="ordenar" />
 
         <PropuestaProyecto
           v-if="proyecto.fase === 'por_aprobar'"
           :key="proyecto.id"
           :propuesta="proyecto.propuesta"
           :agentes="proyecto.agentes"
+          :proyecto-id="proyecto.id"
+          :adjuntos="proyecto.adjuntos"
           :accion="ordenar"
           por-aprobar
         />
@@ -173,7 +177,8 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
               <label for="entrega-cambios">O pide cambios</label>
               <textarea id="entrega-cambios" v-model="cambios" class="input" rows="3" maxlength="6000" />
             </div>
-            <button class="btn btn--ghost btn--sm" :disabled="!cambios.trim()">Pedir cambios</button>
+            <Adjuntos v-model:subiendo="subiendo" :proyecto-id="proyecto.id" :adjuntos="proyecto.adjuntos" para="para los cambios" :accion="ordenar" />
+            <button class="btn btn--ghost btn--sm" :disabled="subiendo || !cambios.trim()">Pedir cambios</button>
           </form>
         </section>
 
@@ -191,7 +196,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
         <!-- Approved: at hand, without loading it until it is asked for -->
         <div v-if="proyecto.propuesta?.version && !['propuesta', 'por_aprobar'].includes(proyecto.fase)">
           <button type="button" class="btn btn--ghost btn--sm" :aria-expanded="viendo" @click="viendo = !viendo">{{ viendo ? 'Ocultar la propuesta' : 'Ver la propuesta aprobada' }}</button>
-          <PropuestaProyecto v-if="viendo" :key="proyecto.id" class="aprobada" :propuesta="proyecto.propuesta" :agentes="proyecto.agentes" :accion="ordenar" />
+          <PropuestaProyecto v-if="viendo" :key="proyecto.id" class="aprobada" :proyecto-id="proyecto.id" :propuesta="proyecto.propuesta" :agentes="proyecto.agentes" :accion="ordenar" />
         </div>
 
         <section aria-labelledby="oficina-bitacora">

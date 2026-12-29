@@ -7,10 +7,13 @@
 import { computed, ref } from 'vue'
 import { BASE } from '../../api/client'
 import { nombreRol } from '../../data/oficina'
+import Adjuntos from './Adjuntos.vue'
 
 const props = defineProps({
   propuesta: { type: Object, required: true },
   agentes: { type: Array, required: true },
+  proyectoId: { type: String, required: true },
+  adjuntos: { type: Array, default: () => [] },
   /** Waiting for a decision; if not, it is only shown */
   porAprobar: { type: Boolean, default: false },
   /** (orden) => Promise<{ ok, error? }> */
@@ -22,6 +25,7 @@ const opinaron = computed(() => props.propuesta.opiniones.filter((o) => o.nota |
 const celular = ref(false)
 const comentario = ref('')
 const enviando = ref(false)
+const subiendo = ref(false)
 const copiado = ref('')
 
 async function decidir(orden) {
@@ -74,9 +78,10 @@ async function copiar() {
             placeholder="Con tus palabras, de la idea en general: me gusta esto, quita aquello, falta…"
           />
         </div>
+        <Adjuntos v-model:subiendo="subiendo" :proyecto-id="proyectoId" :adjuntos="adjuntos" para="para la propuesta" :accion="accion" />
         <div class="botones">
-          <button type="button" class="btn" :disabled="enviando || !!comentario.trim()" @click="decidir({ tipo: 'propuesta:aprobar' })">Me gusta, a construir</button>
-          <button class="btn btn--ghost" :disabled="enviando || !comentario.trim()">Pedir cambios</button>
+          <button type="button" class="btn" :disabled="enviando || subiendo || !!comentario.trim()" @click="decidir({ tipo: 'propuesta:aprobar' })">Me gusta, a construir</button>
+          <button class="btn btn--ghost" :disabled="enviando || subiendo || !comentario.trim()">Pedir cambios</button>
         </div>
       </form>
     </template>

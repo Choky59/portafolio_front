@@ -1,10 +1,12 @@
 <script setup>
 /** Admin: the project manager's interview, by topic. Nothing is required: empty means "you decide". */
 import { computed, reactive, ref, watch } from 'vue'
+import Adjuntos from './Adjuntos.vue'
 
 const props = defineProps({
   proyectoId: { type: String, required: true },
   preguntas: { type: Array, required: true },
+  adjuntos: { type: Array, default: () => [] },
   /** (orden) => Promise<{ ok, error? }> */
   accion: { type: Function, required: true },
 })
@@ -41,7 +43,10 @@ const error = ref('')
 const enviando = ref(false)
 /** The option, what was written, or both */
 const respuesta = (q) => [datos.elegida[q.id], datos.escrita[q.id]?.trim()].filter(Boolean).join('. ')
-const contestadas = computed(() => nuevas.value.filter(respuesta).length)
+const contestadas = computed(() => nuevas.value.filter((q) => respuesta(q) || props.adjuntos.some((a) => a.preguntaId === q.id)).length)
+/** By question ("" is the extra one): a file still on its way must not be left out */
+const subiendo = reactive({})
+const esperar = computed(() => enviando.value || Object.values(subiendo).some(Boolean))
 
 async function enviar(mas) {
   enviando.value = true
@@ -77,12 +82,14 @@ async function enviar(mas) {
             :aria-label="`Escribe tu respuesta: ${q.pregunta}`"
             placeholder="Escribe tu respuesta o agrega detalles"
           />
+          <Adjuntos v-model:subiendo="subiendo[q.id]" :proyecto-id="proyectoId" :adjuntos="adjuntos" :pregunta-id="q.id" :para="q.pregunta" :accion="accion" />
           <p v-if="q.sugerencia" class="muted ayuda">Si no contestas: {{ q.sugerencia }}</p>
         </fieldset>
         <div v-else class="field">
           <label :for="`pregunta-${q.id}`">{{ n }}. {{ q.pregunta }}</label>
           <p v-if="q.ayuda" :id="`ayuda-${q.id}`" class="muted ayuda">{{ q.ayuda }}</p>
           <textarea :id="`pregunta-${q.id}`" v-model="datos.escrita[q.id]" class="input" rows="2" maxlength="2000" :aria-describedby="q.ayuda ? `ayuda-${q.id}` : undefined" />
+          <Adjuntos v-model:subiendo="subiendo[q.id]" :proyecto-id="proyectoId" :adjuntos="adjuntos" :pregunta-id="q.id" :para="q.pregunta" :accion="accion" />
           <p v-if="q.sugerencia" class="muted ayuda">Si lo dejas vacío: {{ q.sugerencia }}</p>
         </div>
       </template>
@@ -90,11 +97,12 @@ async function enviar(mas) {
     <div class="field">
       <label for="pregunta-extra">¿Algo más que debamos saber?</label>
       <textarea id="pregunta-extra" v-model="datos.extra" class="input" rows="3" maxlength="4000" placeholder="Lo que nadie te preguntó y es importante" />
+      <Adjuntos v-model:subiendo="subiendo['']" :proyecto-id="proyectoId" :adjuntos="adjuntos" para="para todo el proyecto" :accion="accion" />
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="botones">
-      <button class="btn" :disabled="enviando">Enviar y empezar</button>
-      <button type="button" class="btn btn--ghost" :disabled="enviando" @click="enviar(true)">Enviar y que me pregunten más</button>
+      <button class="btn" :disabled="esperar">Enviar y empezar</button>
+      <button type="button" class="btn btn--ghost" :disabled="esperar" @click="enviar(true)">Enviar y que me pregunten más</button>
       <span class="muted">{{ contestadas }} de {{ nuevas.length }} contestadas</span>
     </div>
   </form>
