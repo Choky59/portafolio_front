@@ -28,6 +28,7 @@ const VARIABLES = {
   4: '--rol-4',
   qa: '--rol-qa',
   arte: '--rol-arte',
+  experto: '--rol-experto',
 }
 
 export function leerPaleta() {

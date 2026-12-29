@@ -35,7 +35,7 @@ export function crearEquipo(paleta, personas, { lugares, camino }) {
     const agente = proyecto?.agentes.find((a) => a.rol === rol)
     // The proposal is discussed at the table, all together
     if (proyecto?.agentes.some((a) => a.tipo === 'opinion')) return `mesa:${i}`
-    if (agente?.estado === 'trabajando') return ['equipo', 'plan'].includes(agente.tipo) ? 'pizarron' : `puesto:${rol}`
+    if (agente?.estado === 'trabajando') return ['equipo', 'plan', 'evaluadores'].includes(agente.tipo) ? 'pizarron' : `puesto:${rol}`
     if (agente?.estado === 'bloqueado') return `puesto:${rol}`
     // Waiting for a decision, or celebrating: everybody at the table
     if (['por_responder', 'por_aprobar', 'por_entregar', 'entregando', 'publicando', 'terminado'].includes(fase)) return `mesa:${i}`

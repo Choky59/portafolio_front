@@ -92,7 +92,7 @@ async function copiar() {
         <li v-for="o in opinaron" :key="o.rol">
           <strong>{{ nombreRol(agentes, o.rol) }}</strong> {{ o.nota }}
           <ul v-if="o.puntos.length">
-            <li v-for="x in o.puntos" :key="x">{{ x }}</li>
+            <li v-for="x in o.puntos" :key="x.texto">{{ x.resumen }}</li>
           </ul>
         </li>
       </ul>

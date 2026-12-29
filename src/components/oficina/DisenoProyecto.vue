@@ -2,11 +2,11 @@
 /**
  * Admin: the design of the project, which is seen and commented on in its own board, online in the
  * test site (/propuesta/diseno, portafolio_back/deploy/oficina/guiones/visor). Here it is decided:
- * send the comments to the team, or approve it so they build it.
+ * send the comments to the team, ask the experts to criticize it again, or approve it so they build it.
  */
 import { computed, ref } from 'vue'
-import { nombreRol } from '../../data/oficina'
 import Adjuntos from './Adjuntos.vue'
+import ExpertosDiseno from './ExpertosDiseno.vue'
 
 const props = defineProps({
   propuesta: { type: Object, required: true },
@@ -19,12 +19,14 @@ const props = defineProps({
   accion: { type: Function, required: true },
 })
 
+/** To share: only to see it and comment. The admin's own link also builds screens and shows the experts */
 const url = computed(() => `${props.prueba?.url}/propuesta/diseno/#${props.propuesta.llave}`)
+const propia = computed(() => `${url.value}.${props.propuesta.llaveDueno}`)
 const nuevos = computed(() => props.propuesta.comentarios.filter((c) => c.estado === 'nuevo'))
 const porPantalla = computed(() => [...new Set(nuevos.value.map((c) => c.pantalla))].map((id) => [id, nuevos.value.filter((c) => c.pantalla === id)]))
-const opinaron = computed(() => props.propuesta.opiniones.filter((o) => o.nota || o.puntos.length))
 const hayCambios = computed(() => !!nuevos.value.length || !!comentario.value.trim())
 const comentario = ref('')
+const otros = ref(false)
 const enviando = ref(false)
 const subiendo = ref(false)
 const copiado = ref('')
@@ -53,10 +55,10 @@ async function copiar() {
 
     <template v-if="prueba?.publicado">
       <div class="botones">
-        <a class="btn" :href="url" target="_blank" rel="noopener">Abrir el diseño</a>
+        <a class="btn" :href="propia" target="_blank" rel="noopener">Abrir el diseño</a>
         <button type="button" class="btn btn--ghost" @click="copiar">Copiar enlace para comentar</button>
       </div>
-      <p class="muted aviso" role="status">{{ copiado || 'Todas las pantallas, por flujo. Elige «Comentar» y toca lo que cambiarías; tus comentarios aparecen aquí.' }}</p>
+      <p class="muted aviso" role="status">{{ copiado || 'Elige «Comentar» y toca lo que cambiarías; tus comentarios aparecen aquí. Con «Construir» una pantalla empieza a funcionar para que la pruebes, sin construir todo el proyecto.' }}</p>
     </template>
     <div v-else class="botones">
       <p class="error nota" role="alert">El diseño está hecho, pero no se pudo publicar: {{ prueba?.error }}</p>
@@ -90,17 +92,12 @@ async function copiar() {
       <p class="muted aviso">Al pedir cambios, el equipo corrige el diseño y te lo vuelve a mostrar. Al aprobarlo, empiezan a construir.</p>
     </form>
 
-    <details v-if="opinaron.length">
-      <summary>Lo que opinó el equipo antes de mostrártelo</summary>
-      <ul class="opiniones">
-        <li v-for="o in opinaron" :key="o.rol">
-          <strong>{{ nombreRol(agentes, o.rol) }}</strong> {{ o.nota }}
-          <ul v-if="o.puntos.length">
-            <li v-for="x in o.puntos" :key="x">{{ x }}</li>
-          </ul>
-        </li>
-      </ul>
-    </details>
+    <ExpertosDiseno v-if="propuesta.evaluadores.length" :propuesta="propuesta" :proyecto-id="proyectoId" :accion="accion" />
+    <form class="decidir" @submit.prevent="decidir({ tipo: 'propuesta:evaluar', texto: comentario, otros })">
+      <label v-if="propuesta.evaluadores.length" class="casilla"><input v-model="otros" type="checkbox" /> Que el project manager elija otros expertos</label>
+      <div class="botones"><button class="btn btn--ghost" :disabled="enviando || subiendo">Pedir otra revisión a los expertos</button></div>
+      <p class="muted aviso">Critican el diseño otra vez, con tus comentarios y lo que escribiste arriba, y se corrige antes de que lo vuelvas a ver. Tarda más y gasta más de tu límite que pedir cambios.</p>
+    </form>
   </section>
 </template>
 
@@ -156,14 +153,9 @@ async function copiar() {
   margin: 0;
 }
 
-summary {
-  cursor: pointer;
-}
-
-.opiniones {
-  display: grid;
-  gap: 10px;
-  padding: 0;
-  list-style: none;
+.casilla {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 </style>

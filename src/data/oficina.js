@@ -10,7 +10,7 @@ export const EQUIPO_EJEMPLO = [
 ]
 
 /** The team changes with each project: names and colors come in its `agentes` */
-export const nombreRol = (agentes, rol) => agentes?.find((a) => a.rol === rol)?.nombre ?? 'Equipo'
+export const nombreRol = (agentes, rol) => agentes?.find((a) => a.rol === rol)?.nombre ?? (rol?.startsWith('ev-') ? 'Experto invitado' : 'Equipo')
 export const colorRol = (agentes, rol) => `var(--rol-${agentes?.find((a) => a.rol === rol)?.color ?? 'pm'})`
 
 export const COLUMNAS = [
@@ -53,13 +53,18 @@ const ACTIVIDADES = {
   instalando: 'Preparando su equipo',
   integrando: 'Integrando',
   imagen: 'Esperando una imagen',
+  investigando: 'Investigando',
   dibujando: 'Dibujando',
 }
 
 /** What an agent is doing, in one short line */
 export function queHace(agente) {
   if (agente.estado === 'bloqueado') return 'Necesita ayuda'
-  if (agente.tipo === 'opinion' || agente.tipo === 'revision') return 'Dando su opinión'
+  if (agente.actividad === 'investigando') return ACTIVIDADES.investigando
+  if (agente.tipo === 'opinion') return 'Criticando el diseño'
+  if (agente.tipo === 'evaluadores') return 'Eligiendo a los expertos'
+  if (agente.tipo === 'prototipo') return 'Construyendo una pantalla'
+  if (agente.tipo === 'revision') return 'Dando su opinión'
   if (agente.estado === 'trabajando') return ACTIVIDADES[agente.actividad] ?? 'Trabajando'
   return 'Libre'
 }
