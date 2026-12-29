@@ -40,7 +40,8 @@ const csp = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  // The design's board (/propuesta/diseno) opens its own screens in a frame
+  "frame-ancestors 'self'",
 ].join('; ')
 const hosting = {
   site: SITIO,

@@ -10,7 +10,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['atender', 'correo'])
 
-const BOTONES = { preguntas: 'Contestar', propuesta: 'Ver la propuesta', entrega: 'Probar y decidir', ayuda: 'Abrir la tarjeta', error: 'Ver qué pasó' }
+const BOTONES = { preguntas: 'Contestar', propuesta: 'Ver el diseño', entrega: 'Probar y decidir', ayuda: 'Abrir la tarjeta', error: 'Ver qué pasó' }
 
 const pendientes = computed(() => props.estado.pendientes ?? [])
 const calma = computed(() => {

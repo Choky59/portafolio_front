@@ -24,10 +24,10 @@ export const COLUMNAS = [
 export const FASES = {
   creando: 'Creando el repositorio',
   entendiendo: 'Estudiando el proyecto',
-  propuesta: 'Preparando la propuesta',
+  propuesta: 'Diseñando las pantallas',
   planeando: 'Repartiendo el trabajo',
   por_responder: 'Esperando las respuestas del cliente',
-  por_aprobar: 'Propuesta lista para verse',
+  por_aprobar: 'Diseño listo para verse',
   trabajando: 'Trabajando',
   cerrando: 'Pruebas finales',
   preparando: 'Preparando la versión de prueba',

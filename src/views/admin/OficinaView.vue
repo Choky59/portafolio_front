@@ -9,6 +9,7 @@ import EstadoCarga from '../../components/EstadoCarga.vue'
 import Adjuntos from '../../components/oficina/Adjuntos.vue'
 import Bitacora from '../../components/oficina/Bitacora.vue'
 import DetalleTarea from '../../components/oficina/DetalleTarea.vue'
+import DisenoProyecto from '../../components/oficina/DisenoProyecto.vue'
 import PreguntasProyecto from '../../components/oficina/PreguntasProyecto.vue'
 import PasosProyecto from '../../components/oficina/PasosProyecto.vue'
 import PropuestaProyecto from '../../components/oficina/PropuestaProyecto.vue'
@@ -63,6 +64,10 @@ async function pedirCambios() {
   if ((await ordenar({ tipo: 'entrega:cambios', texto: cambios.value })).ok) cambios.value = ''
 }
 
+async function rehacerDiseno() {
+  if ((await ordenar({ tipo: 'propuesta:rehacer', texto: cambios.value })).ok) cambios.value = ''
+}
+
 const quitando = ref(false)
 async function quitar() {
   quitando.value = false
@@ -105,7 +110,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
         <label for="nuevo-objetivo">Qué quieres construir</label>
         <textarea id="nuevo-objetivo" v-model="nuevo.objetivo" class="input" rows="6" required minlength="20" maxlength="8000" aria-describedby="nuevo-ayuda" />
         <p id="nuevo-ayuda" class="muted ayuda">
-          Cuéntalo como se lo explicarías a una persona: qué es, para quién y qué debe lograr. El project manager te preguntará lo que falte y el equipo te mostrará una propuesta antes de construir.
+          Cuéntalo como se lo explicarías a una persona: qué es, para quién y qué debe lograr. El project manager te preguntará lo que falte y el equipo te mostrará el diseño de todas las pantallas antes de construir.
         </p>
       </div>
       <label class="opcion"><input v-model="nuevo.privado" type="checkbox" /> Repositorio privado en GitHub</label>
@@ -134,7 +139,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
 
       <TeToca v-if="proyectos.length" :estado="estado" :proyecto="proyecto" @atender="atender" @correo="ordenar({ tipo: 'correo', destino: $event })" />
 
-      <p v-if="!proyectos.length && !nuevo.abierto" class="muted">Todavía no hay proyectos. Crea el primero: el project manager te preguntará lo que falte y el equipo te mostrará una propuesta.</p>
+      <p v-if="!proyectos.length && !nuevo.abierto" class="muted">Todavía no hay proyectos. Crea el primero: el project manager te preguntará lo que falte y el equipo te mostrará el diseño.</p>
 
       <template v-if="proyecto">
         <div class="barra">
@@ -174,8 +179,19 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
 
         <PreguntasProyecto v-if="proyecto.fase === 'por_responder'" :key="proyecto.id" :proyecto-id="proyecto.id" :preguntas="proyecto.preguntas" :adjuntos="proyecto.adjuntos" :accion="ordenar" />
 
+        <DisenoProyecto
+          v-if="proyecto.fase === 'por_aprobar' && proyecto.propuesta.tablero"
+          :key="proyecto.id"
+          :propuesta="proyecto.propuesta"
+          :prueba="proyecto.prueba"
+          :agentes="proyecto.agentes"
+          :proyecto-id="proyecto.id"
+          :adjuntos="proyecto.adjuntos"
+          :accion="ordenar"
+        />
+        <!-- From before the board: a single page -->
         <PropuestaProyecto
-          v-if="proyecto.fase === 'por_aprobar'"
+          v-else-if="proyecto.fase === 'por_aprobar'"
           :key="proyecto.id"
           :propuesta="proyecto.propuesta"
           :agentes="proyecto.agentes"
@@ -220,7 +236,11 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
               <textarea id="entrega-cambios" v-model="cambios" class="input" rows="3" maxlength="6000" />
             </div>
             <Adjuntos v-model:subiendo="subiendo" :proyecto-id="proyecto.id" :adjuntos="proyecto.adjuntos" para="para los cambios" :accion="ordenar" />
-            <button class="btn btn--ghost btn--sm" :disabled="subiendo || !cambios.trim()">Pedir cambios</button>
+            <div class="botones">
+              <button class="btn btn--ghost btn--sm" :disabled="subiendo || !cambios.trim()">Pedir cambios</button>
+              <button type="button" class="btn btn--ghost btn--sm" :disabled="subiendo || !cambios.trim()" @click="rehacerDiseno">Rehacer el diseño</button>
+            </div>
+            <p class="muted ayuda">«Pedir cambios» corrige lo que ya hay. «Rehacer el diseño» prepara pantallas nuevas, te las muestra para comentarlas y después las construye; lo que ya funciona se conserva.</p>
           </form>
         </section>
 
@@ -255,7 +275,10 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
         <Tablero v-if="proyecto.tareas.length" :tareas="proyecto.tareas" :agentes="proyecto.agentes" abrible @abrir="abierta = $event.id" />
 
         <!-- Approved: at hand, without loading it until it is asked for -->
-        <div v-if="proyecto.propuesta?.version && !['propuesta', 'por_aprobar'].includes(proyecto.fase)">
+        <p v-if="proyecto.propuesta?.tablero && proyecto.propuesta.planeada && proyecto.prueba?.publicado">
+          <a :href="`${proyecto.prueba.url}/propuesta/diseno/#${proyecto.propuesta.llave}`" target="_blank" rel="noopener">Ver el diseño aprobado</a>
+        </p>
+        <div v-else-if="proyecto.propuesta?.version && !proyecto.propuesta.tablero && !['propuesta', 'por_aprobar'].includes(proyecto.fase)">
           <button type="button" class="btn btn--ghost btn--sm" :aria-expanded="viendo" @click="viendo = !viendo">{{ viendo ? 'Ocultar la propuesta' : 'Ver la propuesta aprobada' }}</button>
           <PropuestaProyecto v-if="viendo" :key="proyecto.id" class="aprobada" :proyecto-id="proyecto.id" :propuesta="proyecto.propuesta" :agentes="proyecto.agentes" :accion="ordenar" />
         </div>

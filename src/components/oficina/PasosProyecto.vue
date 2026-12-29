@@ -6,7 +6,7 @@ const props = defineProps({ fase: { type: String, required: true } })
 
 const PASOS = [
   { nombre: 'Entender', fases: ['creando', 'entendiendo', 'por_responder'] },
-  { nombre: 'Proponer', fases: ['propuesta', 'por_aprobar'] },
+  { nombre: 'Diseñar', fases: ['propuesta', 'por_aprobar'] },
   { nombre: 'Construir', fases: ['planeando', 'trabajando', 'cerrando'] },
   { nombre: 'Entregar', fases: ['preparando', 'por_entregar', 'entregando', 'publicando'] },
 ]
