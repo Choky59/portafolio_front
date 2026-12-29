@@ -16,6 +16,9 @@ import { rng } from '../piezas.js'
  * animaciones.js): the anger shake, the joy hops, the fearful tremble... Everyone
  * has its own phase and rhythm, so nobody is in sync. The head position of every
  * person is kept (cabezaX/Y/Z, plus where it faces) for the particles.
+ *
+ * With `sim.color` (one CSS color per person) everyone keeps their own color and the
+ * emotion only changes how they move (the office of Proyecto #4).
  */
 const CONTORNO = 0.04
 
@@ -111,6 +114,7 @@ export function crearMultitud(THREE, sim, paleta) {
 
   const coloresEmocion = CLAVES_EMOCION.map((c) => new THREE.Color(paleta[c]))
   const neutral = new THREE.Color(0xffffff)
+  const propios = sim.color?.map((c) => new THREE.Color(c)) ?? null
   const color = new THREE.Color()
   const dummy = new THREE.Object3D()
   dummy.rotation.order = 'YXZ'
@@ -263,7 +267,8 @@ export function crearMultitud(THREE, sim, paleta) {
       dummy.updateMatrix()
       sombras.setMatrixAt(i, dummy.matrix)
 
-      if (e >= 0) {
+      if (propios) color.copy(propios[i])
+      else if (e >= 0) {
         color.copy(neutral).lerp(coloresEmocion[e], sim.mezcla[i])
         if (pose.oscuro) color.multiplyScalar(1 - pose.oscuro)
       } else color.copy(neutral)

@@ -30,6 +30,14 @@
   --emo-sorpresa: #F07FB0;
   --emo-neutral: #FFFFFF;
 
+  /* "Oficina de agentes": one color per role (3D figures, cards and the board). Dark text on top */
+  --rol-pm: #F4B33A;
+  --rol-disenador: #F07FB0;
+  --rol-backend: #6FA3EE;
+  --rol-frontend: #EF7A54;
+  --rol-qa: #7CC49B;
+  --rol-arte: #B79AF0;
+
   /* 3D scenes */
   --three-suelo: #4A3320;
   --three-montana: #34241A;

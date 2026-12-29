@@ -1,0 +1,289 @@
+<script setup>
+/**
+ * Proyecto #4, the admin side of the office: create a project (it gets its own repository), approve
+ * the plan and the delivery, pause it, and see what each agent does in detail.
+ */
+import { computed, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import EstadoCarga from '../../components/EstadoCarga.vue'
+import Bitacora from '../../components/oficina/Bitacora.vue'
+import DetalleTarea from '../../components/oficina/DetalleTarea.vue'
+import EditorPlan from '../../components/oficina/EditorPlan.vue'
+import EscenaOficina from '../../components/oficina/EscenaOficina.vue'
+import Tablero from '../../components/oficina/Tablero.vue'
+import { useOficina } from '../../composables/useOficina'
+import { useSession } from '../../composables/useSession'
+import { FASES, nombreRol, PAUSAS, queHace } from '../../data/oficina'
+
+const router = useRouter()
+const { token, cerrar } = useSession()
+const { estado, conectado, accion } = useOficina({
+  sesion: token.value,
+  async alPerderSesion() {
+    await cerrar()
+    router.replace({ name: 'login', query: { redirect: '/admin/oficina' } })
+  },
+})
+
+const elegido = ref(null)
+const proyectos = computed(() => estado.value?.proyectos ?? [])
+const proyecto = computed(
+  () => proyectos.value.find((p) => p.id === elegido.value) ?? proyectos.value.find((p) => p.activo) ?? proyectos.value[0] ?? null
+)
+const trabajando = computed(() => proyecto.value?.agentes.filter((a) => a.estado === 'trabajando') ?? [])
+
+const error = ref('')
+/** An order about the project on screen */
+async function ordenar(orden) {
+  const r = await accion({ proyectoId: proyecto.value?.id, ...orden })
+  error.value = r.ok ? '' : r.error
+  return r
+}
+
+const nuevo = reactive({ abierto: false, nombre: '', objetivo: '', privado: true, visible: true, enviando: false, error: '' })
+async function crear() {
+  nuevo.enviando = true
+  const { nombre, objetivo, privado, visible } = nuevo
+  const r = await accion({ tipo: 'crear', nombre, objetivo, privado, visible })
+  nuevo.enviando = false
+  nuevo.error = r.ok ? '' : r.error
+  if (!r.ok) return
+  elegido.value = r.proyectoId
+  Object.assign(nuevo, { abierto: false, nombre: '', objetivo: '', privado: true, visible: true })
+}
+
+const cambios = ref('')
+async function pedirCambios() {
+  if ((await ordenar({ tipo: 'entrega:cambios', texto: cambios.value })).ok) cambios.value = ''
+}
+
+const quitando = ref(false)
+async function quitar() {
+  quitando.value = false
+  await ordenar({ tipo: 'quitar' })
+}
+
+const abierta = ref(null)
+const tarea = computed(() => proyecto.value?.tareas.find((t) => t.id === abierta.value) ?? null)
+const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
+</script>
+
+<template>
+  <section class="oficina" aria-labelledby="oficina-titulo">
+    <header class="barra">
+      <h2 id="oficina-titulo">Oficina</h2>
+      <button type="button" class="btn" :aria-expanded="nuevo.abierto" @click="nuevo.abierto = !nuevo.abierto">Nuevo proyecto</button>
+    </header>
+
+    <form v-if="nuevo.abierto" class="card nuevo" @submit.prevent="crear">
+      <div class="field">
+        <label for="nuevo-nombre">Nombre</label>
+        <input id="nuevo-nombre" v-model="nuevo.nombre" class="input" required minlength="3" maxlength="80" placeholder="Juego de carros" />
+      </div>
+      <div class="field">
+        <label for="nuevo-objetivo">Qué quieres construir</label>
+        <textarea id="nuevo-objetivo" v-model="nuevo.objetivo" class="input" rows="6" required minlength="20" maxlength="8000" />
+      </div>
+      <label class="opcion"><input v-model="nuevo.privado" type="checkbox" /> Repositorio privado en GitHub</label>
+      <label class="opcion"><input v-model="nuevo.visible" type="checkbox" /> Mostrarlo en el portafolio (nombre, tarjetas y avance)</label>
+      <p v-if="nuevo.error" class="error" role="alert">{{ nuevo.error }}</p>
+      <div class="botones">
+        <button class="btn" :disabled="nuevo.enviando">Crear proyecto</button>
+        <button type="button" class="btn btn--ghost" @click="nuevo.abierto = false">Cancelar</button>
+      </div>
+    </form>
+
+    <EstadoCarga v-if="!estado" texto="Abriendo la oficina…" />
+    <template v-else>
+      <p v-if="!conectado" class="aviso" role="status">Se perdió la conexión con el servidor. Reconectando…</p>
+      <p v-else-if="!estado.conectado" class="aviso" role="status">
+        La computadora de los agentes no está conectada. Lo que ordenes se hará cuando vuelva.
+      </p>
+      <div v-if="estado.freno" class="aviso" role="status">
+        <p>
+          <strong>{{ PAUSAS[estado.freno.motivo] }}.</strong>
+          <template v-if="estado.freno.hasta"> Siguen a las {{ hora(estado.freno.hasta) }}.</template>
+          {{ estado.freno.mensaje }}
+        </p>
+        <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'quitar-freno' })">Intentar ahora</button>
+      </div>
+
+      <p v-if="!proyectos.length && !nuevo.abierto" class="muted">Todavía no hay proyectos. Crea el primero y el project manager preparará un plan.</p>
+
+      <template v-if="proyecto">
+        <div class="barra">
+          <div class="field selector">
+            <label for="oficina-proyecto">Proyecto</label>
+            <select id="oficina-proyecto" class="input" :value="proyecto.id" @change="elegido = $event.target.value">
+              <option v-for="p in proyectos" :key="p.id" :value="p.id">{{ p.nombre }} · {{ FASES[p.fase] }}</option>
+            </select>
+          </div>
+          <div class="botones">
+            <template v-if="proyecto.fase !== 'terminado'">
+              <button v-if="!proyecto.activo" type="button" class="btn btn--sm" @click="ordenar({ tipo: 'activar' })">Trabajar en este</button>
+              <button v-else-if="proyecto.pausado" type="button" class="btn btn--sm" @click="ordenar({ tipo: 'reanudar' })">Reanudar</button>
+              <button v-else type="button" class="btn btn--ghost btn--sm" @click="ordenar({ tipo: 'pausar' })">Pausar</button>
+              <button v-if="trabajando.length" type="button" class="btn btn--danger btn--sm" @click="ordenar({ tipo: 'detener' })">Detener agentes</button>
+            </template>
+            <a v-if="proyecto.repo" class="btn btn--ghost btn--sm" :href="proyecto.repo.url" target="_blank" rel="noopener">Repositorio</a>
+          </div>
+        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+
+        <div v-if="proyecto.fase === 'error'" class="aviso" role="status">
+          <p class="texto"><strong>El proyecto se detuvo.</strong> {{ proyecto.error }}</p>
+          <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'reintentar' })">Reintentar</button>
+        </div>
+
+        <EditorPlan v-if="proyecto.fase === 'por_aprobar'" :key="proyecto.id" :tareas="proyecto.tareas" :resumen="proyecto.resumenPlan" :accion="ordenar" />
+
+        <section v-if="proyecto.fase === 'por_entregar'" class="card nuevo" aria-labelledby="entrega-titulo">
+          <h2 id="entrega-titulo">Revisa la entrega</h2>
+          <p class="texto">{{ proyecto.resumenEntrega }}</p>
+          <p v-if="proyecto.repo">
+            <a :href="`${proyecto.repo.url}/tree/desarrollo`" target="_blank" rel="noopener">Ver la rama desarrollo en GitHub</a>
+          </p>
+          <button type="button" class="btn" @click="ordenar({ tipo: 'entrega:aprobar' })">Aprobar y pasar a main</button>
+          <form class="cambios" @submit.prevent="pedirCambios">
+            <div class="field">
+              <label for="entrega-cambios">O pide cambios</label>
+              <textarea id="entrega-cambios" v-model="cambios" class="input" rows="3" maxlength="6000" />
+            </div>
+            <button class="btn btn--ghost btn--sm" :disabled="!cambios.trim()">Pedir cambios</button>
+          </form>
+        </section>
+
+        <EscenaOficina :proyecto="proyecto" :conectado="conectado && estado.conectado" />
+
+        <ul v-if="trabajando.length" class="turnos">
+          <li v-for="a in trabajando" :key="a.rol">
+            <strong>{{ nombreRol(a.rol) }}</strong> · {{ queHace(a) }} desde las {{ hora(a.desde) }}
+            <code v-if="a.detalle">{{ a.detalle }}</code>
+          </li>
+        </ul>
+
+        <Tablero v-if="proyecto.tareas.length && proyecto.fase !== 'por_aprobar'" :tareas="proyecto.tareas" :agentes="proyecto.agentes" abrible @abrir="abierta = $event.id" />
+
+        <section aria-labelledby="oficina-bitacora">
+          <h3 id="oficina-bitacora">Bitácora</h3>
+          <Bitacora :registro="proyecto.registro" :maximo="40" />
+        </section>
+
+        <footer class="pie">
+          <label class="opcion">
+            <input type="checkbox" :checked="proyecto.visible" @change="ordenar({ tipo: 'visible', visible: $event.target.checked })" /> Mostrarlo en el portafolio
+          </label>
+          <span class="muted">Turnos de hoy: {{ estado.turnosHoy }} de {{ estado.turnosDia }}</span>
+          <button v-if="!quitando" type="button" class="btn btn--danger btn--sm" @click="quitando = true">Quitar de la oficina</button>
+          <span v-else class="botones">
+            Se borra el tablero; el repositorio se queda en GitHub.
+            <button type="button" class="btn btn--danger btn--sm" @click="quitar">Sí, quitar</button>
+            <button type="button" class="btn btn--ghost btn--sm" @click="quitando = false">Cancelar</button>
+          </span>
+        </footer>
+      </template>
+    </template>
+
+    <DetalleTarea v-if="tarea" :key="tarea.id" :tarea="tarea" :repo="proyecto.repo" :accion="ordenar" @cerrar="abierta = null" />
+  </section>
+</template>
+
+<style scoped>
+.oficina {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.oficina h2 {
+  margin: 0;
+}
+
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.selector {
+  flex: 1 1 260px;
+  max-width: 460px;
+  margin: 0;
+}
+
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nuevo {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 20px;
+}
+
+.nuevo .field,
+.cambios {
+  width: 100%;
+  margin: 0;
+}
+
+.cambios {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.texto {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.aviso {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.error {
+  margin: 0;
+  color: var(--extremo);
+}
+
+.turnos {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.92rem;
+}
+
+.turnos code {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+</style>

@@ -11,6 +11,7 @@ const portadas = {
   'se-puede-salir': () => import('./escenas/se-puede-salir.js'),
   'pulso-hermosillo': () => import('./escenas/pulso-portada.js'),
   'carreras-hermosillo': () => import('./escenas/carreras-portada.js'),
+  'oficina-ia': () => import('./escenas/oficina-portada.js'),
 }
 
 export function cargarPortada(slug) {

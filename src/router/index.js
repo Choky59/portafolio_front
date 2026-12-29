@@ -113,6 +113,13 @@ const routes = [
         meta: { title: 'Entrevista · Historial · Panel' },
       },
       {
+        // Proyecto #4: create projects for the agents, approve their plan and their delivery
+        path: 'oficina',
+        name: 'admin-oficina',
+        component: () => import('../views/admin/OficinaView.vue'),
+        meta: { title: 'Oficina · Panel' },
+      },
+      {
         // One match: each real player side by side (why one lags and another doesn't)
         path: 'status/:partida',
         name: 'admin-status-partida',

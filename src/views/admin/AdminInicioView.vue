@@ -18,6 +18,12 @@ const secciones = [
     icono: '🎧',
     ruta: { name: 'admin-entrevista' },
   },
+  {
+    nombre: 'Oficina',
+    descripcion: 'Crea proyectos para tus agentes, aprueba sus planes y revisa lo que entregan.',
+    icono: '🗂️',
+    ruta: { name: 'admin-oficina' },
+  },
 ]
 </script>
 

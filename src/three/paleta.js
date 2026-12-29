@@ -21,6 +21,12 @@ const VARIABLES = {
   miedo: '--emo-miedo',
   sorpresa: '--emo-sorpresa',
   neutral: '--emo-neutral',
+  pm: '--rol-pm',
+  disenador: '--rol-disenador',
+  backend: '--rol-backend',
+  frontend: '--rol-frontend',
+  qa: '--rol-qa',
+  arte: '--rol-arte',
 }
 
 export function leerPaleta() {
