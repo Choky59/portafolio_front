@@ -56,6 +56,8 @@ const hosting = {
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         { key: 'Cache-Control', value: 'no-cache' },
+        // Test versions are only for whoever has the link
+        ...(SITIO.includes('-prueba-') ? [{ key: 'X-Robots-Tag', value: 'noindex' }] : []),
       ],
     },
   ],

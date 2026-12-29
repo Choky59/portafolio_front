@@ -8,7 +8,7 @@ const PASOS = [
   { nombre: 'Entender', fases: ['creando', 'entendiendo', 'por_responder'] },
   { nombre: 'Proponer', fases: ['propuesta', 'por_aprobar'] },
   { nombre: 'Construir', fases: ['planeando', 'trabajando', 'cerrando'] },
-  { nombre: 'Entregar', fases: ['por_entregar', 'entregando', 'publicando'] },
+  { nombre: 'Entregar', fases: ['preparando', 'por_entregar', 'entregando', 'publicando'] },
 ]
 const actual = computed(() => (props.fase === 'terminado' ? PASOS.length : PASOS.findIndex((p) => p.fases.includes(props.fase))))
 </script>

@@ -3,8 +3,8 @@
  * Proyecto #4, the admin side of the office: create a project (it gets its own repository), approve
  * the proposal and the delivery, pause it, and see what each agent does in detail.
  */
-import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import EstadoCarga from '../../components/EstadoCarga.vue'
 import Adjuntos from '../../components/oficina/Adjuntos.vue'
 import Bitacora from '../../components/oficina/Bitacora.vue'
@@ -12,6 +12,7 @@ import DetalleTarea from '../../components/oficina/DetalleTarea.vue'
 import PreguntasProyecto from '../../components/oficina/PreguntasProyecto.vue'
 import PasosProyecto from '../../components/oficina/PasosProyecto.vue'
 import PropuestaProyecto from '../../components/oficina/PropuestaProyecto.vue'
+import TeToca from '../../components/oficina/TeToca.vue'
 import EscenaOficina from '../../components/oficina/EscenaOficina.vue'
 import Tablero from '../../components/oficina/Tablero.vue'
 import { useOficina } from '../../composables/useOficina'
@@ -28,7 +29,8 @@ const { estado, conectado, accion } = useOficina({
   },
 })
 
-const elegido = ref(null)
+// The emails link to their project
+const elegido = ref(useRoute().query.proyecto ?? null)
 const proyectos = computed(() => estado.value?.proyectos ?? [])
 const proyecto = computed(
   () => proyectos.value.find((p) => p.id === elegido.value) ?? proyectos.value.find((p) => p.activo) ?? proyectos.value[0] ?? null
@@ -65,6 +67,19 @@ const quitando = ref(false)
 async function quitar() {
   quitando.value = false
   await ordenar({ tipo: 'quitar' })
+}
+
+/** Takes the admin to what waits for them */
+async function atender(pendiente) {
+  if (pendiente.proyectoId) elegido.value = pendiente.proyectoId
+  if (pendiente.tareaId) {
+    abierta.value = pendiente.tareaId
+    return
+  }
+  await nextTick()
+  const destino = document.getElementById('por-decidir')
+  destino?.scrollIntoView({ block: 'start' })
+  destino?.focus({ preventScroll: true })
 }
 
 const viendo = ref(false)
@@ -117,6 +132,8 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
         <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'quitar-freno' })">Intentar ahora</button>
       </div>
 
+      <TeToca v-if="proyectos.length" :estado="estado" :proyecto="proyecto" @atender="atender" @correo="ordenar({ tipo: 'correo', destino: $event })" />
+
       <p v-if="!proyectos.length && !nuevo.abierto" class="muted">Todavía no hay proyectos. Crea el primero: el project manager te preguntará lo que falte y el equipo te mostrará una propuesta.</p>
 
       <template v-if="proyecto">
@@ -134,11 +151,14 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
               <button v-else type="button" class="btn btn--ghost btn--sm" @click="ordenar({ tipo: 'pausar' })">Pausar</button>
               <button v-if="trabajando.length" type="button" class="btn btn--danger btn--sm" @click="ordenar({ tipo: 'detener' })">Detener agentes</button>
             </template>
+            <a v-if="proyecto.prueba?.publicado && proyecto.fase !== 'terminado'" class="btn btn--sm" :href="proyecto.prueba.url" target="_blank" rel="noopener">Ver el avance</a>
             <a v-if="proyecto.repo" class="btn btn--ghost btn--sm" :href="proyecto.repo.url" target="_blank" rel="noopener">Repositorio</a>
           </div>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="proyecto.prueba?.error && ['trabajando', 'cerrando'].includes(proyecto.fase)" class="error texto" role="status">El último avance no se pudo publicar; se intenta otra vez con la siguiente tarjeta. {{ proyecto.prueba.error }}</p>
 
+        <div id="por-decidir" tabindex="-1" class="decidir">
         <div v-if="proyecto.fase === 'error'" class="aviso" role="status">
           <p class="texto"><strong>El proyecto se detuvo.</strong> {{ proyecto.error }}</p>
           <button type="button" class="btn btn--sm" @click="ordenar({ tipo: 'reintentar' })">Reintentar</button>
@@ -166,11 +186,33 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
         />
 
         <section v-if="proyecto.fase === 'por_entregar'" class="card nuevo" aria-labelledby="entrega-titulo">
-          <h2 id="entrega-titulo">Revisa la entrega</h2>
+          <h2 id="entrega-titulo">Prueba el proyecto</h2>
+          <template v-if="proyecto.prueba?.publicado">
+            <p class="ayuda">Es la versión de prueba, con sus propios datos: puedes usarla sin miedo. Todavía no es la definitiva.</p>
+            <a class="btn" :href="proyecto.prueba.url" target="_blank" rel="noopener">Abrir la versión de prueba</a>
+            <details>
+              <summary>Clave del dueño para probar</summary>
+              <p class="muted ayuda">Solo hace falta si la página la pide.</p>
+              <code class="clave">{{ proyecto.prueba.clave }}</code>
+            </details>
+          </template>
+          <template v-else>
+            <p class="error texto" role="alert">La versión de prueba no se pudo publicar: {{ proyecto.prueba?.error }}</p>
+            <button type="button" class="btn" @click="ordenar({ tipo: 'prueba' })">Intentar otra vez</button>
+          </template>
+          <template v-if="proyecto.pruebas?.length">
+            <h3>Qué probar</h3>
+            <ol class="pruebas">
+              <li v-for="paso in proyecto.pruebas" :key="paso">{{ paso }}</li>
+            </ol>
+          </template>
+          <h3>Qué se construyó</h3>
           <p class="texto">{{ proyecto.resumenEntrega }}</p>
           <p v-if="proyecto.repo">
-            <a :href="`${proyecto.repo.url}/tree/desarrollo`" target="_blank" rel="noopener">Ver la rama desarrollo en GitHub</a>
+            <a :href="`${proyecto.repo.url}/tree/desarrollo`" target="_blank" rel="noopener">Ver el código en GitHub</a>
           </p>
+          <h3>¿Está bien?</h3>
+          <p class="ayuda">Al aprobar, todo pasa a la rama main y se publica en su dirección definitiva.</p>
           <button type="button" class="btn" @click="ordenar({ tipo: 'entrega:aprobar' })">Aprobar y publicar</button>
           <form class="cambios" @submit.prevent="pedirCambios">
             <div class="field">
@@ -181,6 +223,8 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
             <button class="btn btn--ghost btn--sm" :disabled="subiendo || !cambios.trim()">Pedir cambios</button>
           </form>
         </section>
+
+        </div>
 
         <section v-if="proyecto.fase === 'terminado'" class="card nuevo" aria-labelledby="sitio-titulo">
           <h2 id="sitio-titulo">{{ proyecto.sitio?.publicado ? 'Tu proyecto está en línea' : 'Publícalo en internet' }}</h2>
@@ -225,7 +269,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
           <label class="opcion">
             <input type="checkbox" :checked="proyecto.visible" @change="ordenar({ tipo: 'visible', visible: $event.target.checked })" /> Mostrarlo en el portafolio
           </label>
-          <span class="muted">Turnos de hoy: {{ estado.turnosHoy }} de {{ estado.turnosDia }}</span>
+          <span class="muted">Turnos de hoy: {{ estado.turnosHoy }}</span>
           <button v-if="!quitando" type="button" class="btn btn--danger btn--sm" @click="quitando = true">Quitar de la oficina</button>
           <span v-else class="botones">
             Se borra el tablero; el repositorio, la página y sus datos se quedan.
@@ -270,6 +314,33 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* Only a place to go to: without anything to decide it takes no room */
+.decidir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  scroll-margin-top: 90px;
+}
+
+.decidir:focus {
+  outline: none;
+}
+
+.decidir:not(:has(*)) {
+  display: none;
+}
+
+.pruebas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 24px;
+}
+
+.nuevo h3 {
+  margin: 8px 0 0;
 }
 
 .nuevo {

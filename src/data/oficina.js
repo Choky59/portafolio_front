@@ -30,6 +30,7 @@ export const FASES = {
   por_aprobar: 'Propuesta lista para verse',
   trabajando: 'Trabajando',
   cerrando: 'Pruebas finales',
+  preparando: 'Preparando la versión de prueba',
   por_entregar: 'Entrega en revisión',
   entregando: 'Entregando',
   publicando: 'Publicando en internet',
@@ -41,7 +42,6 @@ export const PAUSAS = {
   manual: 'En pausa',
   limite: 'Descanso: se alcanzó el límite de uso',
   sesion: 'En pausa: falta iniciar sesión en Claude',
-  tope: 'Terminó la jornada: siguen mañana',
   espera: 'En espera de su turno',
 }
 
