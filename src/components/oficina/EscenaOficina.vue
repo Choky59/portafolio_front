@@ -1,15 +1,19 @@
 <script setup>
-/** The office in 3D (src/three/escenas/oficina-ia.js) with a line about the chosen person. */
+/** The office in 3D (src/three/escenas/oficina-ia.js) ; choosing a person opens what is going on with them. */
 import { computed, ref, watch } from 'vue'
 import ThreeCanvas from '../ThreeCanvas.vue'
-import { colorRol, FASES, PAUSAS, queHace } from '../../data/oficina'
+import DialogoAgente from './DialogoAgente.vue'
+import { FASES, PAUSAS } from '../../data/oficina'
 
 const props = defineProps({
   /** A project of the server's view, or null */
   proyecto: { type: Object, default: null },
   /** The agents' PC is connected to the server */
   conectado: { type: Boolean, default: false },
+  /** The cards can be opened (admin): emits `abrir` with the card */
+  abrible: { type: Boolean, default: false },
 })
+const emit = defineEmits(['abrir'])
 
 const elegido = ref(null)
 watch(() => props.proyecto?.id, () => (elegido.value = null))
@@ -20,7 +24,7 @@ const cargarEscena = () => import('../../three/escenas/oficina-ia.js')
 const params = computed(() => ({
   proyecto: props.proyecto,
   elegido: elegido.value,
-  onElegir: (rol) => (elegido.value = elegido.value === rol ? null : rol),
+  onElegir: (rol) => (elegido.value = rol),
 }))
 
 const estado = computed(() => {
@@ -30,12 +34,11 @@ const estado = computed(() => {
   return p.pausa ? PAUSAS[p.pausa] : FASES[p.fase]
 })
 
-const detalle = computed(() => {
-  const agente = props.proyecto?.agentes.find((a) => a.rol === elegido.value)
-  if (!agente) return null
-  const tarea = props.proyecto.tareas.find((t) => t.id === agente.tareaId)
-  return { color: colorRol(props.proyecto.agentes, agente.rol), nombre: agente.nombre, hace: queHace(agente), tarea: tarea ? `#${tarea.numero} ${tarea.titulo}` : '' }
-})
+const agente = computed(() => props.proyecto?.agentes.find((a) => a.rol === elegido.value) ?? null)
+function abrir(tarea) {
+  elegido.value = null
+  emit('abrir', tarea)
+}
 </script>
 
 <template>
@@ -46,13 +49,8 @@ const detalle = computed(() => {
       </ThreeCanvas>
       <p class="escena__estado" role="status">{{ estado }}</p>
     </div>
-    <p class="detalle" aria-live="polite">
-      <template v-if="detalle">
-        <span class="detalle__color" :style="{ background: detalle.color }" aria-hidden="true" />
-        <strong>{{ detalle.nombre }}</strong> · {{ detalle.hace }}<template v-if="detalle.tarea"> · {{ detalle.tarea }}</template>
-      </template>
-      <span v-else class="muted">Elige a una persona para ver en qué está.</span>
-    </p>
+    <p v-if="proyecto" class="muted ayuda">Elige a una persona para ver qué está pasando con ella.</p>
+    <DialogoAgente v-if="agente" :key="agente.rol" :agente="agente" :proyecto="proyecto" :estado="estado" :abrible="abrible" @abrir="abrir" @cerrar="elegido = null" />
   </div>
 </template>
 
@@ -88,7 +86,7 @@ const detalle = computed(() => {
   position: absolute;
   z-index: 2;
   left: 12px;
-  bottom: 12px;
+  top: 12px;
   max-width: calc(100% - 24px);
   margin: 0;
   padding: 4px 12px;
@@ -100,21 +98,9 @@ const detalle = computed(() => {
   font-weight: 700;
 }
 
-.detalle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
-  min-height: 1.6em;
+.ayuda {
   margin: 10px 0 0;
   font-size: 0.95rem;
-}
-
-.detalle__color {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.5px solid #1c1c1c;
 }
 
 /* ---------- the tags over each person (src/three/oficina/capa.js) ---------- */
@@ -156,6 +142,18 @@ const detalle = computed(() => {
   background: var(--rol);
 }
 
+/* Nothing to do: only the name, so they don't cover whoever works */
+.escena :deep(.oficina-tag[data-estado='libre']:not([aria-pressed='true'], .oficina-tag--habla, :hover, :focus-visible)) {
+  padding: 0 7px;
+  border-width: 1.5px;
+  background: rgb(255 253 247 / 0.8);
+}
+
+.escena :deep(.oficina-tag[data-estado='libre']:not(.oficina-tag--habla) strong) {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
 .escena :deep(.oficina-tag[data-estado='bloqueado']) {
   background: #1c1c1c;
   color: #fff;
@@ -179,7 +177,7 @@ const detalle = computed(() => {
     font-size: 0.66rem;
   }
 
-  /* No room for the names of a group having coffee: they show when chosen */
+  /* No room for the names of the ones strolling: they show when chosen */
   .escena :deep(.oficina-tag[data-estado='libre']:not([aria-pressed='true'], .oficina-tag--habla, :focus-visible)) {
     opacity: 0;
     pointer-events: none;

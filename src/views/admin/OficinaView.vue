@@ -263,7 +263,7 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric
           </button>
         </section>
 
-        <EscenaOficina :proyecto="proyecto" :conectado="conectado && estado.conectado" />
+        <EscenaOficina :proyecto="proyecto" :conectado="conectado && estado.conectado" abrible @abrir="abierta = $event.id" />
 
         <ul v-if="trabajando.length" class="turnos">
           <li v-for="a in trabajando" :key="a.rol">

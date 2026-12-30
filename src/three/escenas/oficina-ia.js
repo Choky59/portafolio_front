@@ -9,21 +9,21 @@ import { EQUIPO_EJEMPLO } from '../../data/oficina.js'
 /**
  * "Oficina de agentes": the people of a project, in an office drawn in pencil like Proyecto #2.
  * What they do comes from the project's real state: they work at their desk, walk to QA to hand a
- * card over, meet when a decision is pending and have coffee when they are free.
+ * card over, criticize the design at the table and stroll around when they have nothing to do.
  *
  * The team is fixed when the scene is created: with other people, create it again.
  *
  * params = {
  *   proyecto,            a project of the server's view (protocolo.ts), or null: an empty day
- *   elegido,             role whose tag is highlighted, or null
+ *   elegido,             role whose tag is highlighted (its details are open), or null
  *   onElegir(rol)        click on a person or their tag
  * }
  */
 const ELEVACION = (38 * Math.PI) / 180
 /** What has to fit in the view: half the office's width, its depth and its center */
 const MEDIO_ANCHO = 9.1
-const MEDIO_ALTO = 5.4
-const CENTRO = { y: 0.7, z: -0.3 }
+const MEDIO_ALTO = 5.7
+const CENTRO = { y: 0.7, z: 0.1 }
 
 export default function crearOficina() {
   let THREE, camera, canvas, equipo, multitud, muebles, capa
@@ -88,7 +88,7 @@ export default function crearOficina() {
       encuadrar()
 
       canvas.style.touchAction = 'pan-y'
-      const clic = (e) => {
+      const quien = (e) => {
         const rect = canvas.getBoundingClientRect()
         const v = new THREE.Vector3()
         let mejor = null
@@ -98,10 +98,19 @@ export default function crearOficina() {
           const d = Math.hypot(((v.x + 1) / 2) * rect.width - (e.clientX - rect.left), ((1 - v.y) / 2) * rect.height - (e.clientY - rect.top))
           if (d < cerca) [mejor, cerca] = [rol, d]
         }
-        if (mejor) params.onElegir?.(mejor)
+        return mejor
       }
+      const clic = (e) => {
+        const rol = quien(e)
+        if (rol) params.onElegir?.(rol)
+      }
+      const mover = (e) => (canvas.style.cursor = quien(e) ? 'pointer' : 'default')
       canvas.addEventListener('click', clic)
-      quitar.push(() => canvas.removeEventListener('click', clic))
+      canvas.addEventListener('pointermove', mover)
+      quitar.push(() => {
+        canvas.removeEventListener('click', clic)
+        canvas.removeEventListener('pointermove', mover)
+      })
     },
 
     setParams(next) {
